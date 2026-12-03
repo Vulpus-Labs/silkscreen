@@ -91,10 +91,11 @@ export function tempoValue(input, { min, max }, fallback) {
 }
 
 /**
- * The splash's note on browsers. Safari is warned off: on a Mac, Safari
- * itself (not the Chromium and Firefox builds that also say "Safari" in
- * their user agents); on an iPhone or iPad, every browser, as all of them
- * are WebKit there.
+ * The splash's note on browsers (design/hosts.md, "Safari"). Safari on a
+ * Mac plays, but has no Web MIDI: Safari itself, not the Chromium and
+ * Firefox builds that also say "Safari" in their user agents. iPhone and
+ * iPad are untested, and every browser there is WebKit, so they are
+ * warned.
  *
  * @returns {{ text: string, warn: boolean }}
  */
@@ -103,21 +104,25 @@ export function browserNote({ userAgent = "", platform = "", maxTouchPoints = 0 
   const safari = /Safari\//.test(userAgent) && !/Chrome\/|Chromium\/|Edg\/|Firefox\//.test(userAgent);
   if (ios) {
     return {
-      text: "On iPhone and iPad every browser runs on Safari's engine, which is not supported. If you try it, turn the volume up.",
+      text: "Not yet tested on iPhone and iPad, where there's no MIDI input. If you try it, turn the volume up.",
       warn: true,
     };
   }
   if (safari) {
-    return { text: "You appear to be using Safari, which is not supported. Use Chrome, Edge or Firefox.", warn: true };
+    return { text: "Safari has no MIDI input: play the keys on screen or your computer's.", warn: false };
   }
-  return { text: "Best in Chrome, Edge or Firefox. Safari is not supported.", warn: false };
+  return { text: "Plays in Chrome, Edge, Firefox and Safari. Safari has no MIDI input.", warn: false };
 }
 
-/** The CPU readout's text and colour for an engine load (0..1+). */
-export function loadReadout(load) {
+/**
+ * The CPU readout's text and colour for an engine load (0..1+). Below
+ * `floor`, what the worklet's clock can resolve, it says so instead of
+ * giving a figure (silkscreen-load.mjs).
+ */
+export function loadReadout(load, floor = 0) {
   const pct = load * 100;
   return {
-    text: `CPU ${pct.toFixed(pct < 10 ? 1 : 0)}%`,
+    text: load < floor ? `CPU < ${Math.round(floor * 100)}%` : `CPU ${pct.toFixed(pct < 10 ? 1 : 0)}%`,
     width: `${Math.min(100, pct)}%`,
     colour: load > 0.8 ? "#e0533d" : load > 0.5 ? "#e0a23d" : "#5bbf6a",
   };
@@ -184,7 +189,7 @@ body.ss-bar #face { padding-top: 48px; }
 #splash p { margin: 0; line-height: 1.5; }
 #splash a { color: var(--accent); }
 #splash .browsers { font-size: 13px; color: #9a9aa0; }
-#splash .browsers.safari { color: #ffb0b0; font-weight: 600; }
+#splash .browsers.warn { color: #ffb0b0; font-weight: 600; }
 #splash .prompt { font-size: 16px; color: #f0f0f2; min-height: 1.5em; }
 #splash .prompt.loading { color: #8c8c92; }
 #splash .hint { font-size: 12px; color: #8c8c92; }
@@ -357,7 +362,7 @@ export async function mountSynthPage(options) {
 
   const note = browserNote(navigator);
   ui.browsers.textContent = note.text;
-  ui.browsers.classList.toggle("safari", note.warn);
+  ui.browsers.classList.toggle("warn", note.warn);
 
   await o.wasm.default();
   // Awaits the user's presets (IndexedDB) before mounting.
@@ -380,8 +385,8 @@ export async function mountSynthPage(options) {
   const fit = fitFaceplate({ page, stage: ui.stage, canvas: ui.canvas, keyboard: ui.keyboard, padY });
   window.fit = fit;
 
-  const showLoad = (load) => {
-    const r = loadReadout(load);
+  const showLoad = (load, floor) => {
+    const r = loadReadout(load, floor);
     ui.cpuText.textContent = r.text;
     ui.cpuFill.style.width = r.width;
     ui.cpuFill.style.background = r.colour;

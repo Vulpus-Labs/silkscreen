@@ -11,6 +11,14 @@ the latest tag, so a breaking change fails until the version is raised.
 
 ## Unreleased
 
+- Web: Safari is supported, without MIDI controllers (it has no Web
+  MIDI). `startAudio` starts `silkscreen-wake.js`, a worker that wakes
+  every 5 ms, which stops Safari's worklet crackling at no measurable
+  cost; `wakeUrl: null` leaves it out (0013, 0024).
+- Web: the CPU meter reads "CPU < 5%" below what a whole-millisecond
+  clock can resolve (Chrome's worklet has no `performance.now()`), and
+  `onLoad` gets that floor as its second argument (0025).
+
 ## 0.3.3 (2026-12-03)
 
 ### Added

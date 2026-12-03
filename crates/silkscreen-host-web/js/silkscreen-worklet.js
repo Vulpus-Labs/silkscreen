@@ -14,7 +14,8 @@
 //   - a trap is reported once and stops the engine for good.
 // No TextDecoder: AudioWorkletGlobalScope doesn't always have one.
 //
-// Twice a second it posts the engine's load (silkscreen-load.mjs).
+// Twice a second it posts the engine's load, and the load below which its
+// clock can't resolve it (silkscreen-load.mjs).
 
 import { LoadMeter, clock } from "./silkscreen-load.mjs";
 
@@ -70,7 +71,9 @@ class SilkscreenEngine extends AudioWorkletProcessor {
         }
         this.x = x;
         const q = x.silkscreen_engine_quantum();
-        this.meter = new LoadMeter((q / sampleRate) * 1000, Math.round(sampleRate / 2 / q), clock());
+        const c = clock();
+        this.floor = c.floor;
+        this.meter = new LoadMeter((q / sampleRate) * 1000, Math.round(sampleRate / 2 / q), c.now);
         this.port.postMessage({ type: "ready" });
       },
       (e) => this.fail(String((e && e.message) || e)),
@@ -112,7 +115,7 @@ class SilkscreenEngine extends AudioWorkletProcessor {
       return false;
     }
     const load = this.meter.end(start);
-    if (load >= 0) this.port.postMessage({ type: "load", load });
+    if (load >= 0) this.port.postMessage({ type: "load", load, floor: this.floor });
     if (this.memoryBuffer !== x.memory.buffer) this.refreshViews();
     for (let ch = 0; ch < output.length; ch++) {
       output[ch].set(this.views[Math.min(ch, this.channels - 1)]);

@@ -5,7 +5,14 @@
 // in whole milliseconds). A quantum renders in a fraction of one, but
 // quanta start at phases unrelated to the clock's ticks, so the sum of
 // whole-millisecond differences over a window averages to the true sum.
+// In practice it doesn't at light loads: quanta come in bursts on the
+// device's callback, not at random phases, and a load of a fraction of a
+// percent reads as anything up to a few percent. So a coarse clock's
+// readings below COARSE_FLOOR are reported as "below it" (design/hosts.md).
 // Nothing here allocates.
+
+/** Below this load a whole-millisecond clock can't be believed. */
+export const COARSE_FLOOR = 0.05;
 
 export class LoadMeter {
   /**
@@ -40,9 +47,14 @@ export class LoadMeter {
   }
 }
 
-/** The finest clock in scope. */
+/**
+ * The finest clock in scope, and the load below which its readings can't
+ * be believed: 0 for performance.now(), COARSE_FLOOR for Date.now().
+ *
+ * @returns {{ now: () => number, floor: number }}
+ */
 export function clock() {
   return typeof performance !== "undefined" && performance.now
-    ? () => performance.now()
-    : () => Date.now();
+    ? { now: () => performance.now(), floor: 0 }
+    : { now: () => Date.now(), floor: COARSE_FLOOR };
 }

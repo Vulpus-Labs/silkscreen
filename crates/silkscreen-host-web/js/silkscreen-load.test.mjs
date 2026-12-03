@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { LoadMeter } from "./silkscreen-load.mjs";
+import { COARSE_FLOOR, LoadMeter, clock } from "./silkscreen-load.mjs";
 
 test("a whole-millisecond clock averages to the true load", () => {
   // Quanta every 2.667 ms on average, each rendering for 0.4 ms: 15% of
@@ -32,4 +32,12 @@ test("reports once a window, then starts again", () => {
     reports.push(meter.end(start));
   }
   assert.deepEqual(reports, [-1, -1, -1, 0.5, -1, -1, -1, 0.25]);
+});
+
+test("the clock in scope, and the load it can resolve", () => {
+  // Node has performance.now().
+  const c = clock();
+  assert.equal(c.floor, 0);
+  assert.equal(typeof c.now(), "number");
+  assert.equal(COARSE_FLOOR, 0.05);
 });

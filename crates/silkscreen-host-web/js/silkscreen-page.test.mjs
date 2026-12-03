@@ -64,15 +64,15 @@ const SAFARI_MAC = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/
 const FIREFOX = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:131.0) Gecko/20100101 Firefox/131.0";
 const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/130.0 Mobile/15E148 Safari/604.1";
 
-test("the browser note warns Safari and every iOS browser", () => {
+test("the browser note: Safari plays without MIDI, iOS is warned", () => {
   assert.deepEqual(browserNote({ userAgent: CHROME_MAC, platform: "MacIntel" }), {
-    text: "Best in Chrome, Edge or Firefox. Safari is not supported.",
+    text: "Plays in Chrome, Edge, Firefox and Safari. Safari has no MIDI input.",
     warn: false,
   });
   assert.equal(browserNote({ userAgent: FIREFOX, platform: "MacIntel" }).warn, false);
   const safari = browserNote({ userAgent: SAFARI_MAC, platform: "MacIntel" });
-  assert.ok(safari.warn);
-  assert.match(safari.text, /appear to be using Safari/);
+  assert.ok(!safari.warn, "Safari plays (0013)");
+  assert.match(safari.text, /no MIDI input/);
   // Chrome on an iPhone is WebKit too.
   const ios = browserNote({ userAgent: IPHONE, platform: "iPhone", maxTouchPoints: 5 });
   assert.ok(ios.warn);
@@ -88,4 +88,8 @@ test("the CPU readout", () => {
   assert.equal(loadReadout(0.6).colour, "#e0a23d");
   assert.equal(loadReadout(1.3).width, "100%");
   assert.equal(loadReadout(0.9).colour, "#e0533d");
+  // A coarse clock's light loads are below what it resolves.
+  assert.equal(loadReadout(0.034, 0.05).text, "CPU < 5%");
+  assert.equal(loadReadout(0.034, 0.05).width, "3.4000000000000004%");
+  assert.equal(loadReadout(0.12, 0.05).text, "CPU 12%");
 });

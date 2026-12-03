@@ -13,13 +13,19 @@
  * @param {"oscillator"|"microphone"|"none"} [o.source]  what feeds the
  *        engine: "none" for an instrument, which takes notes, not audio
  * @param {number} [o.channels]            1 or 2
- * @param {(load: number) => void} [o.onLoad]  twice a second, the engine's
- *        share of the audio thread (0..1, more when it overruns)
+ * @param {(load: number, floor: number) => void} [o.onLoad]  twice a
+ *        second, the engine's share of the audio thread (0..1, more when it
+ *        overruns), and the load below which the worklet's clock can't
+ *        resolve it (0 for a fine clock)
  * @param {boolean} [o.suspended]  don't resume: the caller resumes later,
  *        from a gesture
+ * @param {string | null} [o.wakeUrl]  silkscreen-wake.js, a worker that
+ *        keeps the audio thread's core awake (Safari crackles without it);
+ *        by default the one beside `workletUrl`, null for none
  */
 export async function startAudio({
   sab, engineUrl, workletUrl, source = "oscillator", channels = 2, onLoad, suspended = false,
+  wakeUrl = new URL("silkscreen-wake.js", new URL(workletUrl, location.href)).href,
 }) {
   if (!globalThis.crossOriginIsolated) {
     throw new Error(
@@ -37,6 +43,8 @@ export async function startAudio({
       return r.arrayBuffer();
     }),
   ]);
+  const wake = wakeUrl ? new Worker(wakeUrl) : null;
+  wake?.postMessage(new SharedArrayBuffer(4));
   const node = new AudioWorkletNode(ctx, "silkscreen-engine", {
     numberOfInputs: 1,
     numberOfOutputs: 1,
@@ -45,7 +53,7 @@ export async function startAudio({
   });
   const ready = new Promise((resolve, reject) => {
     node.port.onmessage = (e) => {
-      if (e.data.type === "load") onLoad?.(e.data.load);
+      if (e.data.type === "load") onLoad?.(e.data.load, e.data.floor ?? 0);
       else if (e.data.type === "ready") resolve();
       else if (e.data.type === "error") reject(new Error(e.data.message));
     };
@@ -80,7 +88,10 @@ export async function startAudio({
     setHostParam: (index, value) => node.port.postMessage({ type: "host-param", index, value }),
     /** The tempo the engine's transport reports, in BPM, from its next block. */
     setTempo: (bpm) => node.port.postMessage({ type: "tempo", bpm }),
-    close: () => ctx.close(),
+    close: () => {
+      wake?.terminate();
+      return ctx.close();
+    },
   };
 }
 

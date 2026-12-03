@@ -231,16 +231,44 @@ built the crate. The web build copies it beside the page, leaving out the
 | Module | Role |
 |---|---|
 | `silkscreen-worklet.js` | The `AudioWorkletProcessor`: instantiates the engine module, supplies its `silkscreen_sab` imports (Atomics over the buffer), copies audio, allocates nothing per quantum, posts the engine's load, and forwards the page's tempo. |
-| `silkscreen-audio.mjs` | `startAudio({ sab, engineUrl, workletUrl, source, channels, onLoad, suspended })`. With `suspended: true` the whole graph loads up front, and the result's `resume()` starts it from a user gesture. `setHostParam(index, value)` stands in for host automation; `setTempo(bpm)` sets the tempo of the transport the engine is given each block. |
+| `silkscreen-audio.mjs` | `startAudio({ sab, engineUrl, workletUrl, source, channels, onLoad, suspended, wakeUrl })`. With `suspended: true` the whole graph loads up front, and the result's `resume()` starts it from a user gesture. It starts `silkscreen-wake.js` beside the worklet unless `wakeUrl` is null (see Safari, below). `setHostParam(index, value)` stands in for host automation; `setTempo(bpm)` sets the tempo of the transport the engine is given each block. |
 | `silkscreen-keyboard.mjs` | An on-screen piano strip that sends MIDI, plus computer keys (A to ' for white keys, Z and X for octaves). |
 | `silkscreen-midi.mjs` | Web MIDI: forwards every channel message from every input. A missing API or refused permission resolves quietly. |
 | `silkscreen-fit.mjs` | Fits the faceplate to the window by setting the host's zoom. |
-| `silkscreen-load.mjs` | The engine-load meter the worklet reports. |
+| `silkscreen-load.mjs` | The engine-load meter the worklet reports, with the load below which its clock can't resolve it (see the CPU meter, below). |
+| `silkscreen-wake.js` | A worker that wakes every 5 ms and does nothing else (see Safari, below). |
 | `silkscreen-page.mjs` | `mountSynthPage`, a complete instrument page. |
 | `silkscreen-survey.mjs` | An optional survey prompt, used by `mountSynthPage`. |
 
 Notes reach the engine as MIDI 1.0 channel messages in the buffer's MIDI
 ring. They are applied at the start of each quantum, after the UI's values.
+
+### The CPU meter
+
+The worklet times each quantum's render and reports, twice a second, the
+time spent over the time the quanta stand for. Chrome's worklet has no
+`performance.now()`, only `Date.now()` in whole milliseconds, against a
+128-frame quantum of 2.67 ms. Summed over a window, whole-millisecond
+differences would average to the truth if quanta started at random
+phases against the clock's ticks; they don't (quanta come in bursts on
+the device's callback), and light loads of a fraction of a percent read
+as anything up to a few. With that clock a load below 5% is shown as
+"CPU < 5%"; above it the figure is plausible. A finer clock would take a
+worker spinning on `performance.now()` into a shared word, a whole core,
+which is too much to pay for a readout.
+
+### Safari
+
+Safari plays the pages, without MIDI controllers: it has no Web MIDI, so
+the on-screen keys and the computer keys are its input. Its worklet
+crackled when the machine was otherwise idle. The render takes a
+fraction of a millisecond in each quantum, the core falls into a deep
+idle between them, and a quantum misses its deadline. `startAudio`
+starts `silkscreen-wake.js`, a worker that sleeps on `Atomics.wait` and
+wakes every 5 ms, which keeps it out: Safari plays clean with it, and
+its cost is within the noise of a page without it. It runs in every
+browser, since it costs nothing, and stops with `close`. iPhone and iPad
+(every browser there is WebKit) are untested, and the splash says so.
 
 ### A page
 

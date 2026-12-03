@@ -5,7 +5,9 @@ silkscreen renders it to PNG at build time, lays a small set of
 interactive controls over it, and draws them on the CPU. All state flows
 through a model and controller to the audio engine over a lock-free
 bridge. The same editor runs as a CLAP plugin, on a web page (wasm, with
-the engine in an `AudioWorklet`), and as a standalone desktop app.
+the engine in an `AudioWorklet`), and as a standalone desktop app. Web
+pages play in Chrome, Edge, Firefox and Safari; Safari has no Web MIDI,
+so there they take the on-screen and computer keys only.
 
 It is a faceplate library, not a general GUI toolkit: layouts come from
 the SVG, and a plugin's editor is mostly generated code plus the bindings
