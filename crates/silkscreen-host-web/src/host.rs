@@ -60,6 +60,8 @@ fn css_cursor(cursor: MouseCursor) -> &'static str {
         MouseCursor::Grabbing => "grabbing",
         MouseCursor::Vertical => "ns-resize",
         MouseCursor::Horizontal => "ew-resize",
+        MouseCursor::DiagonalNwSe => "nwse-resize",
+        MouseCursor::DiagonalNeSw => "nesw-resize",
         MouseCursor::Text => "text",
         _ => "default",
     }

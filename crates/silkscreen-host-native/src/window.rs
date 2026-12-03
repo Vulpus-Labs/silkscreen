@@ -38,6 +38,8 @@ fn mouse_cursor(cursor: MouseCursor) -> baseview::MouseCursor {
         MouseCursor::Grabbing => baseview::MouseCursor::HandGrabbing,
         MouseCursor::Vertical => baseview::MouseCursor::NsResize,
         MouseCursor::Horizontal => baseview::MouseCursor::EwResize,
+        MouseCursor::DiagonalNwSe => baseview::MouseCursor::NwseResize,
+        MouseCursor::DiagonalNeSw => baseview::MouseCursor::NeswResize,
         MouseCursor::Text => baseview::MouseCursor::Text,
         _ => baseview::MouseCursor::Default,
     }

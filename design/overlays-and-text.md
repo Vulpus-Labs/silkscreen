@@ -93,7 +93,9 @@ opaque and controls behind them stop repainting.
 ## Mouse cursor
 
 The pointer shows what a press would do. `MouseCursor` is a short list:
-`Default` (arrow), `Hand`, `Grabbing`, `Vertical`, `Horizontal`, `Text`.
+`Default` (arrow), `Hand`, `Grabbing`, `Vertical`, `Horizontal`,
+`DiagonalNwSe` and `DiagonalNeSw` (a drag on both axes at once, as at a
+box's corner), `Text`.
 `EditorView::cursor` works it out after each input event: with a panel
 open, the top panel's `Panel::cursor` (the arrow off it); otherwise the
 dragged control's, then the hovered one's. A control's cursor comes from

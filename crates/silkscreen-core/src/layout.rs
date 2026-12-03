@@ -38,6 +38,12 @@ pub enum MouseCursor {
     Vertical,
     /// A drag left and right: a table's value cells.
     Horizontal,
+    /// A drag along the diagonal from top left to bottom right, both axes
+    /// at once: a canvas handle's lower-right or upper-left corner.
+    DiagonalNwSe,
+    /// A drag along the diagonal from bottom left to top right, both axes
+    /// at once: a canvas handle's upper-right or lower-left corner.
+    DiagonalNeSw,
     /// Typed text.
     Text,
 }

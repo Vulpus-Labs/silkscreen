@@ -11,6 +11,13 @@ the latest tag, so a breaking change fails until the version is raised.
 
 ## Unreleased
 
+### Added
+
+- `MouseCursor::DiagonalNwSe` and `MouseCursor::DiagonalNeSw`, for a drag
+  on both axes at once (design/overlays-and-text.md). The native host maps
+  them to baseview's `NwseResize` and `NeswResize`, and the web host to CSS's
+  `nwse-resize` and `nesw-resize`.
+
 ## 0.3.2 (2026-11-27)
 
 ### Added
