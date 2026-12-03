@@ -11,6 +11,8 @@ the latest tag, so a breaking change fails until the version is raised.
 
 ## Unreleased
 
+## 0.3.3 (2026-12-03)
+
 ### Added
 
 - `MouseCursor::DiagonalNwSe` and `MouseCursor::DiagonalNeSw`, for a drag
