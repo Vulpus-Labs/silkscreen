@@ -11,6 +11,8 @@ the latest tag, so a breaking change fails until the version is raised.
 
 ## Unreleased
 
+## 0.3.4 (2026-12-03)
+
 - Web: Safari is supported, without MIDI controllers (it has no Web
   MIDI). `startAudio` starts `silkscreen-wake.js`, a worker that wakes
   every 5 ms, which stops Safari's worklet crackling at no measurable
