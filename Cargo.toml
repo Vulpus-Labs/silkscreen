@@ -71,10 +71,11 @@ objc2-core-foundation = { version = "0.3.2", default-features = false, features 
 objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["std", "objc2", "CGColorSpace", "CGDataProvider", "CGImage"] }
 objc2-quartz-core = { version = "0.3.2", default-features = false, features = ["std", "objc2-core-foundation", "CALayer", "CATransaction"] }
 # The standalone app's menu bar; baseview already uses these.
-objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSString", "NSGeometry"] }
+# NSRunLoop and the rest: setting the cursor again once an event is done.
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSDate", "NSGeometry", "NSObjCRuntime", "NSRunLoop", "NSString"] }
 # NSAlert, NSTextField and block2: name prompts in plugins.
-# NSPasteboard: reading the clipboard.
-objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "block2", "NSAlert", "NSApplication", "NSControl", "NSEvent", "NSGraphics", "NSMenu", "NSMenuItem", "NSPasteboard", "NSResponder", "NSTextField", "NSView", "NSWindow"] }
+# NSPasteboard: reading the clipboard. NSCursor: the mouse cursor.
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "block2", "NSAlert", "NSApplication", "NSControl", "NSCursor", "NSEvent", "NSGraphics", "NSMenu", "NSMenuItem", "NSPasteboard", "NSResponder", "NSTextField", "NSView", "NSWindow"] }
 block2 = "0.6"
 # The Windows name prompt and clipboard; the version
 # baseview and rfd use.

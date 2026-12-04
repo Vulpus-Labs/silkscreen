@@ -19,9 +19,10 @@ use baseview::{
 use keyboard_types::{Key as KtKey, KeyState, KeyboardEvent};
 use raw_window_handle::{HandleError, HasWindowHandle, RawWindowHandle, WindowHandle};
 use silkscreen::core::tiny_skia::Pixmap;
-use silkscreen::core::{MouseCursor, RasterSource, Size};
+use silkscreen::core::{MouseCursor, RasterSource, RawKind, Size};
 use silkscreen::{Editor, EditorState, EditorView, RawEvent};
 
+use crate::cursor;
 use crate::menu::MenuCommand;
 use crate::present::Presenter;
 use crate::preset_io::NativePresetIo;
@@ -30,20 +31,6 @@ use crate::zoom::{ZOOM_STEPS, zoom_for_size};
 
 /// Interval of the tick timer.
 const TICK: Duration = Duration::from_millis(16);
-
-/// baseview's cursor for `cursor`.
-fn mouse_cursor(cursor: MouseCursor) -> baseview::MouseCursor {
-    match cursor {
-        MouseCursor::Hand => baseview::MouseCursor::Hand,
-        MouseCursor::Grabbing => baseview::MouseCursor::HandGrabbing,
-        MouseCursor::Vertical => baseview::MouseCursor::NsResize,
-        MouseCursor::Horizontal => baseview::MouseCursor::EwResize,
-        MouseCursor::DiagonalNwSe => baseview::MouseCursor::NwseResize,
-        MouseCursor::DiagonalNeSw => baseview::MouseCursor::NeswResize,
-        MouseCursor::Text => baseview::MouseCursor::Text,
-        _ => baseview::MouseCursor::Default,
-    }
-}
 
 /// A shared handle to an editor's long-lived state.
 pub type SharedState = Rc<RefCell<EditorState>>;
@@ -571,17 +558,27 @@ impl WindowHandler for EditorWindow {
             Event::Mouse(MouseEvent::DragEntered { .. } | MouseEvent::DragMoved { .. })
         );
         if let Some(kind) = inner.translator.translate(&event) {
+            let pointer = matches!(
+                kind,
+                RawKind::PointerDown { .. }
+                    | RawKind::PointerUp { .. }
+                    | RawKind::PointerMove { .. }
+            );
             let raw = RawEvent::new(clock_ms(), kind);
             let mut cursor = None;
             inner.with_state(|view, state| {
                 view.handle(state, &raw);
                 cursor = Some(view.cursor(state));
             });
-            if let Some(cursor) = cursor
-                && cursor != inner.cursor
-            {
-                inner.cursor = cursor;
-                let _ = self.ctx.set_mouse_cursor(mouse_cursor(cursor));
+            if let Some(cursor) = cursor {
+                if cursor != inner.cursor {
+                    inner.cursor = cursor;
+                    let _ = self.ctx.set_mouse_cursor(cursor::baseview(cursor));
+                }
+                // baseview may not show it (see `cursor`).
+                if pointer {
+                    cursor::show(cursor);
+                }
             }
         }
         self.redraw_if_needed(&inner);

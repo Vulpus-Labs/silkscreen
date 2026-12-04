@@ -11,6 +11,10 @@ the latest tag, so a breaking change fails until the version is raised.
 
 ## Unreleased
 
+- Native, macOS: the mouse cursor shows in plugin windows. baseview
+  dropped every cursor when the window became key with the pointer
+  already over it; the host now sets it on each pointer event (0026).
+
 ## 0.3.4 (2026-12-03)
 
 - Web: Safari is supported, without MIDI controllers (it has no Web

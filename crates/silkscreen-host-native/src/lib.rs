@@ -7,6 +7,7 @@
 //! [design/rendering.md]: https://github.com/Vulpus-Labs/silkscreen/blob/main/design/rendering.md
 
 mod clipboard;
+mod cursor;
 mod menu;
 mod present;
 mod preset_io;
