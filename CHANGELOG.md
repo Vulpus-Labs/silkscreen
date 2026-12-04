@@ -11,6 +11,8 @@ the latest tag, so a breaking change fails until the version is raised.
 
 ## Unreleased
 
+## 0.3.5 (2026-12-04)
+
 - Native, macOS: the mouse cursor shows in plugin windows. baseview
   dropped every cursor when the window became key with the pointer
   already over it; the host now sets it on each pointer event (0026).
