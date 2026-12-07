@@ -46,17 +46,29 @@ pub enum EngineEvent {
     ///
     /// [design/engine-bridge.md]: https://github.com/Vulpus-Labs/silkscreen/blob/main/design/engine-bridge.md
     PatchLoad,
+    /// A momentary command from the editor ([design/engine-bridge.md]):
+    /// `id` and `value` mean what the engine says they mean, as an
+    /// audition pad's voice and velocity. Not a param, so never saved,
+    /// automated or undone, and the host never hears of it. Engines read
+    /// it in `Engine::action`. Lost, with the rest of the queue, in an
+    /// overflow resync.
+    ///
+    /// [design/engine-bridge.md]: https://github.com/Vulpus-Labs/silkscreen/blob/main/design/engine-bridge.md
+    Action {
+        id: u16,
+        value: f32,
+    },
 }
 
 impl EngineEvent {
-    /// The param the event is about; none for [`EngineEvent::Shown`] and
-    /// [`EngineEvent::PatchLoad`].
+    /// The param the event is about; none for [`EngineEvent::Shown`],
+    /// [`EngineEvent::PatchLoad`] and [`EngineEvent::Action`].
     pub fn index(&self) -> Option<ParamIndex> {
         match *self {
             EngineEvent::ParamValue { index, .. }
             | EngineEvent::GestureBegin { index }
             | EngineEvent::GestureEnd { index } => Some(index),
-            EngineEvent::Shown { .. } | EngineEvent::PatchLoad => None,
+            EngineEvent::Shown { .. } | EngineEvent::PatchLoad | EngineEvent::Action { .. } => None,
         }
     }
 }

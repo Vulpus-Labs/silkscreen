@@ -11,6 +11,22 @@ the latest tag, so a breaking change fails until the version is raised.
 
 ## Unreleased
 
+### Added
+
+- Actions (design/engine-bridge.md, Actions): a binding asks for
+  `UiRequest::Action { id, value }` and the engine receives
+  `Engine::action(id, value)` with the UI's other events, before the
+  next `process`. A momentary command that isn't a param, as an audition
+  pad's hit: never saved, sent to the host or undone, and not a note, so
+  a note map and note learn never see it (0030).
+
+### Changed (breaking)
+
+- `EngineEvent` has an `Action` variant and `UiRequest` an `Action`
+  variant: a `match` over either needs an arm for it.
+- The wire record is version 4 (`codec::VERSION`), with tag 6 for
+  `Action`: rebuild a web page's UI and engine modules together.
+
 ## 0.3.6 (2026-12-07)
 
 - Note learn: `LearnButton` arms a learn of a note-number param, and the

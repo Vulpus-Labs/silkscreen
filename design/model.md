@@ -63,7 +63,9 @@ a plugin panel (`Panel`), show a tab's page (`ShowPage`), step, save,
 save as, init or randomise the preset (`PresetStep`, `PresetSave`,
 `PresetSaveAs`, `PresetInit`, `PresetRandomise`, see
 [presets.md](presets.md)), or set a gain so an engine meter's peak lands
-at a target level (`MatchLevel`).
+at a target level (`MatchLevel`), or send the engine a momentary
+command that isn't a param, as an audition pad's hit (`Action`, see
+[engine-bridge.md](engine-bridge.md#actions)).
 
 ## The host as a second controller input
 

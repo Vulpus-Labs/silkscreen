@@ -55,6 +55,13 @@ pub trait Engine: Send + 'static {
     /// ignore it.
     fn shown(&mut self, _group: u16, _page: u16) {}
 
+    /// A momentary command from the editor
+    /// ([`EngineEvent::Action`](crate::EngineEvent::Action)): `id` and
+    /// `value` mean what the engine says, as an audition pad's voice and
+    /// velocity. Delivered with the UI's other events, before the next
+    /// `process`. Most engines ignore it.
+    fn action(&mut self, _id: u16, _value: f32) {}
+
     /// A whole patch replaces the current one
     /// ([`EngineEvent::PatchLoad`](crate::EngineEvent::PatchLoad)): a preset
     /// load or a host state load. Called before the patch's values arrive

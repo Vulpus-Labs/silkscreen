@@ -7,24 +7,25 @@
 //! ```text
 //! offset  size  field
 //!      0     1  tag        1 = ParamValue, 2 = GestureBegin, 3 = GestureEnd,
-//!                          4 = Shown, 5 = PatchLoad (0 is reserved: never a
-//!                          valid record)
+//!                          4 = Shown, 5 = PatchLoad, 6 = Action (0 is
+//!                          reserved: never a valid record)
 //!      1     3  reserved   written as 0, ignored on read
-//!      4     4  index      u32, little-endian (Shown: the page group)
+//!      4     4  index      u32, little-endian (Shown: the page group;
+//!                          Action: the id)
 //!      8     4  value      f32 bits, little-endian (0 for gestures;
 //!                          Shown: the page, a u32)
 //!     12     4  reserved   written as 0, ignored on read
 //! ```
 //!
 //! Version 2 added `Shown`; version 3 `PatchLoad`, whose
-//! index and value are 0.
+//! index and value are 0; version 4 `Action`.
 //!
 //! [design/engine-bridge.md]: https://github.com/Vulpus-Labs/silkscreen/blob/main/design/engine-bridge.md
 
 use crate::{EngineEvent, ParamIndex};
 
 /// Layout version of [`Record`].
-pub const VERSION: u32 = 3;
+pub const VERSION: u32 = 4;
 
 /// Size of one record in bytes.
 pub const RECORD_SIZE: usize = 16;
@@ -36,6 +37,7 @@ const TAG_GESTURE_BEGIN: u8 = 2;
 const TAG_GESTURE_END: u8 = 3;
 const TAG_SHOWN: u8 = 4;
 const TAG_PATCH_LOAD: u8 = 5;
+const TAG_ACTION: u8 = 6;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DecodeError {
@@ -57,6 +59,7 @@ pub fn encode(event: &EngineEvent) -> Record {
         EngineEvent::GestureEnd { index } => (TAG_GESTURE_END, index.0, 0),
         EngineEvent::Shown { group, page } => (TAG_SHOWN, u32::from(group), u32::from(page)),
         EngineEvent::PatchLoad => (TAG_PATCH_LOAD, 0, 0),
+        EngineEvent::Action { id, value } => (TAG_ACTION, u32::from(id), value.to_bits()),
     };
     let mut r = [0u8; RECORD_SIZE];
     r[0] = tag;
@@ -80,6 +83,11 @@ pub fn decode(record: &Record) -> Result<EngineEvent, DecodeError> {
             page: bits as u16,
         }),
         TAG_PATCH_LOAD => Ok(EngineEvent::PatchLoad),
+        // The id was a u16 when encoded.
+        TAG_ACTION => Ok(EngineEvent::Action {
+            id: word as u16,
+            value,
+        }),
         t => Err(DecodeError::UnknownTag(t)),
     }
 }
@@ -109,6 +117,10 @@ mod tests {
                 page: 0xBEEF,
             },
             EngineEvent::PatchLoad,
+            EngineEvent::Action {
+                id: 0xBEEF,
+                value: 0.75,
+            },
         ] {
             assert_eq!(round_trip(e), e);
         }

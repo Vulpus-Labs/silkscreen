@@ -291,6 +291,48 @@ fn custom_bindings_receive_events() {
 }
 
 #[test]
+fn an_action_reaches_the_engine_and_changes_nothing() {
+    let make = |link: Box<dyn EngineLink>| {
+        let pad = binding::from_fn(
+            &[],
+            |ev, edit| {
+                if let silkscreen::core::ControlEvent::Press { mods, .. } = ev {
+                    let value = if mods.shift { 1.0 } else { 0.5 };
+                    edit.request(silkscreen::model::UiRequest::Action { id: 3, value });
+                }
+            },
+            |_| silkscreen::core::WidgetState::default(),
+        );
+        let bindings: [Box<dyn Binding>; 3] = [
+            Box::new(ParamKnob::new(GAIN)),
+            Box::new(pad),
+            Box::new(ParamKnob::new(GAIN)),
+        ];
+        Editor::new(
+            EditorState::new(&LAYOUT, &SPECS, bindings, link),
+            Box::new(FlatRaster(None)),
+        )
+    };
+    let mut h = Harness::new(make, 1.0);
+    h.click(KNOB_PAN);
+    h.click_with(
+        KNOB_PAN,
+        Modifiers {
+            shift: true,
+            ..Modifiers::default()
+        },
+    );
+    assert_eq!(
+        h.engine_events(),
+        [
+            EngineEvent::Action { id: 3, value: 0.5 },
+            EngineEvent::Action { id: 3, value: 1.0 },
+        ]
+    );
+    assert!(!h.model().can_undo(), "an action is not an edit");
+}
+
+#[test]
 fn snapshot_missing_bless_match_and_mismatch() {
     let dir = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("snapshots-selftest");
     let _ = std::fs::remove_dir_all(&dir);

@@ -977,6 +977,9 @@ impl EditorView {
                         state.show_page(group, page);
                     }
                 }
+                UiRequest::Action { id, value } => {
+                    state.link.send(EngineEvent::Action { id, value });
+                }
                 UiRequest::PresetStep { forward } => {
                     if let Err(e) = state.step_preset(forward) {
                         state.flash_preset(&e);

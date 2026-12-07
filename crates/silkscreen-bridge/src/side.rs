@@ -69,6 +69,7 @@ fn deliver<E: Engine + ?Sized>(engine: &mut E, event: EngineEvent) {
         EngineEvent::ParamValue { index, value } => engine.set_param(index, value),
         EngineEvent::Shown { group, page } => engine.shown(group, page),
         EngineEvent::PatchLoad => engine.patch_load(),
+        EngineEvent::Action { id, value } => engine.action(id, value),
         EngineEvent::GestureBegin { .. } | EngineEvent::GestureEnd { .. } => {}
     }
 }

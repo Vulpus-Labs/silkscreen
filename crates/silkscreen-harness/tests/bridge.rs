@@ -132,6 +132,7 @@ fn engine_thread_sees_the_drag_in_order() {
             EngineEvent::GestureEnd { .. } => 'E',
             EngineEvent::Shown { .. } => 'S',
             EngineEvent::PatchLoad => 'P',
+            EngineEvent::Action { .. } => 'A',
         })
         .collect();
     assert_eq!(shape, "BVVVVE");

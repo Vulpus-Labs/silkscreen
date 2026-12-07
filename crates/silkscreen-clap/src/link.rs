@@ -50,7 +50,7 @@ impl Link {
     /// remembered for [`replay_shown`](Self::replay_shown). A pending state
     /// load goes first, to `to_engine` only, as a patch load and then values:
     /// the host chose that state, so it isn't told of it as edits. A patch
-    /// load from the UI goes to `to_engine` only.
+    /// load or an action from the UI goes to `to_engine` only.
     /// After a load or a resync, any gesture still open is closed, since
     /// its end may have been lost. Every output event is at time 0. Never
     /// allocates.
@@ -65,7 +65,7 @@ impl Link {
             .end
             .take_load(silkscreen::bridge::patch_loaded(&mut to_engine));
         let resynced = self.end.drain(|event| match event {
-            EngineEvent::PatchLoad => to_engine(event),
+            EngineEvent::PatchLoad | EngineEvent::Action { .. } => to_engine(event),
             EngineEvent::Shown { group, page } => {
                 if let Some(slot) = shown.get_mut(usize::from(group)) {
                     *slot = Some(page);

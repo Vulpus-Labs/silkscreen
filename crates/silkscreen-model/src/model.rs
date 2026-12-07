@@ -29,6 +29,12 @@ pub enum UiRequest {
     ///
     /// [design/faceplates.md]: https://github.com/Vulpus-Labs/silkscreen/blob/main/design/faceplates.md
     ShowPage { control: silkscreen_core::ControlId },
+    /// Send the engine a momentary command, `Engine::action(id, value)`
+    /// ([design/engine-bridge.md]), as an audition pad's hit: no param
+    /// changes, so nothing is saved, automated or undone.
+    ///
+    /// [design/engine-bridge.md]: https://github.com/Vulpus-Labs/silkscreen/blob/main/design/engine-bridge.md
+    Action { id: u16, value: f32 },
     /// Load the next (or previous) preset, factory then user, wrapping
     /// ([design/presets.md]).
     ///

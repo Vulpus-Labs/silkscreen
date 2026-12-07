@@ -30,6 +30,8 @@ order:
   (see [Shown page](#shown-page)).
 - `PatchLoad`: a whole patch replaces the current one (see
   [Patch loads](#patch-loads)).
+- `Action { id, value }`: a momentary command from the editor, such as
+  an audition pad's hit (see [Actions](#actions)).
 
 The bridge addresses params by dense `ParamIndex`, not by host ids.
 Mapping to stable CLAP param ids is the CLAP layer's job, so ids stay
@@ -43,9 +45,9 @@ Every event encodes to one 16-byte record (`silkscreen_bridge::codec`):
 ```text
 offset  size  field
      0     1  tag        1 ParamValue, 2 GestureBegin, 3 GestureEnd,
-                         4 Shown, 5 PatchLoad (0 is never valid)
+                         4 Shown, 5 PatchLoad, 6 Action (0 is never valid)
      1     3  reserved   written as 0, ignored on read
-     4     4  index      u32 LE (Shown: the page group)
+     4     4  index      u32 LE (Shown: the page group; Action: the id)
      8     4  value      f32 bits LE (0 for gestures; Shown: the page)
     12     4  reserved   written as 0, ignored on read
 ```
@@ -155,6 +157,7 @@ pub trait Engine: Send + 'static {
     fn values(&mut self, report: &mut dyn FnMut(usize, f32)) {}
     fn shown(&mut self, group: u16, page: u16) {}
     fn patch_load(&mut self) {}
+    fn action(&mut self, id: u16, value: f32) {}
     fn scope(&mut self, write: &mut dyn FnMut(&[f32])) {}
     fn reset(&mut self) {}
 }
@@ -183,8 +186,9 @@ Every method must be real-time safe: no allocation, locking or I/O.
   `silkscreen_engine_set_tempo`); see [hosts.md](hosts.md).
 - `reset` clears processing state and snaps smoothed params to their
   targets. Hosts call it after seeding a new engine.
-- `meters`, `values` and `scope` feed telemetry, and `shown` and
-  `patch_load` receive the matching events; all are described below.
+- `meters`, `values` and `scope` feed telemetry, and `shown`,
+  `patch_load` and `action` receive the matching events; all are
+  described below.
 
 ## State loads
 
@@ -414,6 +418,19 @@ with each new one).
 so meter `n`'s latest peak, measured before that gain, lands at a target
 dBFS (`EditorState::match_level`). It declines below −60 dBFS or without
 a reading.
+
+### Actions
+
+`EngineEvent::Action { id, value }` is a momentary command from the
+editor that isn't a param: a pad that auditions a voice, say, with the
+voice as `id` and the velocity as `value`. What the pair means is the
+engine's business. A binding asks for one with `UiRequest::Action`; the
+editor sends it on the ring, in order with the values around it, and
+hosts hand it to `Engine::action` before the next `process`. It is never
+saved, never sent to the host and never undone. An overflow resync
+discards it with the rest of the queue. It is not a note: it doesn't
+reach `Engine::note`, so a pad plays its own voice whatever the note map
+says, and a note learn doesn't hear it.
 
 ### Shown page
 
