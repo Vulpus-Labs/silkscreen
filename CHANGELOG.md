@@ -14,6 +14,11 @@ the latest tag, so a breaking change fails until the version is raised.
 - Note learn: `LearnButton` arms a learn of a note-number param, and the
   next note-on the engine reports in a value slot (`LastNote`) sets it,
   as one undo step (design/model.md, Note learn; 0029).
+- An engine may report 32 meters (`ENGINE_METERS`), up from 4: enough
+  for a mixer's channel strips, returns and bus (0028). The telemetry
+  block grows by 56 words and every offset after the engine peaks
+  moves; nothing changes for a plugin, but a web page and its audio
+  worklet must come from the same silkscreen, as they already must.
 
 ## 0.3.5 (2026-12-04)
 

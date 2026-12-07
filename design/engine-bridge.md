@@ -296,12 +296,12 @@ word   field
    0   written        samples written, mod 2^32
    1   channels       output channels metered
    2   peaks          MAX_CHANNELS (2) × f32: the output's peaks
-   4   engine peaks   ENGINE_METERS (4) × 2 × f32: the engine's meters
-  12   values         ENGINE_VALUES (16) × f32: the engine's values
-  28   scope          SCOPE_CAPACITY (4096) × f32: a mono ring
-4124   frame seq      frames published, mod 2^32; 0 for none
-4125   frame cap      F, the frame's capacity in words
-4126   frames         2 × (1 + F): two buffers, each a length and F × f32
+   4   engine peaks   ENGINE_METERS (32) × 2 × f32: the engine's meters
+  68   values         ENGINE_VALUES (16) × f32: the engine's values
+  84   scope          SCOPE_CAPACITY (4096) × f32: a mono ring
+4180   frame seq      frames published, mod 2^32; 0 for none
+4181   frame cap      F, the frame's capacity in words
+4182   frames         2 × (1 + F): two buffers, each a length and F × f32
 ```
 
 A block with no frame (F = 0) is `TELEMETRY_WORDS` long; one with a

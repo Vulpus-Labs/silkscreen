@@ -49,8 +49,9 @@ const MASK: u32 = SCOPE_CAPACITY as u32 - 1;
 /// Output channels metered.
 pub const MAX_CHANNELS: usize = 2;
 
-/// Stereo meters an engine may report from inside itself (design/engine-bridge.md).
-pub const ENGINE_METERS: usize = 4;
+/// Stereo meters an engine may report from inside itself (design/engine-bridge.md):
+/// enough for a mixer's channel strips, its returns and its bus.
+pub const ENGINE_METERS: usize = 32;
 
 /// Values an engine may report for its editor to show (design/engine-bridge.md): an
 /// envelope's stage, an LFO's phase, how many voices sound.
@@ -459,10 +460,12 @@ mod tests {
         let (mut tap, reader) = telemetry();
         tap.write_engine_peak(1, [0.5, -0.25]);
         tap.write_engine_peak(1, [0.2, 0.75]);
+        tap.write_engine_peak(ENGINE_METERS - 1, [0.0, 0.5]);
         tap.write_engine_peak(ENGINE_METERS, [1.0, 1.0]);
         assert_eq!(reader.take_engine_peaks(0), [0.0, 0.0]);
         assert_eq!(reader.take_engine_peaks(1), [0.5, 0.75]);
         assert_eq!(reader.take_engine_peaks(1), [0.0, 0.0], "taken");
+        assert_eq!(reader.take_engine_peaks(ENGINE_METERS - 1), [0.0, 0.5]);
         assert_eq!(reader.take_engine_peaks(ENGINE_METERS), [0.0, 0.0]);
         assert_eq!(reader.take_peaks().channels, 0, "the output is apart");
     }

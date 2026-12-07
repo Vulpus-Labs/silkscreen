@@ -99,6 +99,26 @@ fn a_meter_reads_an_engine_meter() {
     assert_snapshot!(h, "meter_engine@2x");
 }
 
+/// The last engine meter reaches a meter like the first.
+#[test]
+fn a_meter_reads_the_last_engine_meter() {
+    use silkscreen::MeterSource;
+    use silkscreen::bridge::telemetry::ENGINE_METERS;
+    let mut h = Harness::new(widgets::live_editor, 2.0);
+    let last = ENGINE_METERS - 1;
+    h.editor_mut()
+        .state
+        .set_meter_source(ids::LEVEL, MeterSource::Engine(last));
+    // As `a_meter_reads_an_engine_meter`, with the last engine meter
+    // standing in for meter 1: the same picture.
+    let loud = vec![1.0_f32; 256];
+    h.output(&[&loud, &loud])
+        .engine_meter(last, [0.5, 0.125])
+        .engine_meter(1, [1.0, 1.0])
+        .advance(16.0);
+    assert_snapshot!(h, "meter_engine@2x");
+}
+
 #[test]
 #[should_panic(expected = "is not a meter")]
 fn only_meters_take_a_source() {
