@@ -11,6 +11,10 @@ the latest tag, so a breaking change fails until the version is raised.
 
 ## Unreleased
 
+- Note learn: `LearnButton` arms a learn of a note-number param, and the
+  next note-on the engine reports in a value slot (`LastNote`) sets it,
+  as one undo step (design/model.md, Note learn; 0029).
+
 ## 0.3.5 (2026-12-04)
 
 - Native, macOS: the mouse cursor shows in plugin windows. baseview

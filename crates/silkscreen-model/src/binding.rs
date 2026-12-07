@@ -1171,6 +1171,85 @@ impl Binding for LevelCommand {
     }
 }
 
+/// A note-learn button (design/model.md, Note learn): a `button.<name>`
+/// whose click arms a learn of `param`, a note number, from engine value
+/// slot `source`; a second click, before a note comes, cancels. Its lamp
+/// is lit while it waits. The note, when it comes, sets `param` to its key
+/// as one undo step.
+#[derive(Debug)]
+pub struct LearnButton {
+    learning: crate::model::Learning,
+    params: [ParamIndex; 1],
+    name: Option<&'static str>,
+}
+
+impl LearnButton {
+    pub fn new(param: ParamIndex, source: usize) -> Self {
+        Self {
+            learning: crate::model::Learning { param, source },
+            params: [param],
+            name: None,
+        }
+    }
+
+    fn waiting(&self, model: &Model) -> bool {
+        model.learning() == Some(self.learning)
+    }
+}
+
+impl Binding for LearnButton {
+    fn on_event(&mut self, event: &ControlEvent, edit: &mut Edit<'_>) {
+        if let ControlEvent::Click { .. } = event {
+            let next = (!self.waiting(edit.model())).then_some(self.learning);
+            edit.set_learning(next);
+        }
+    }
+
+    fn display(&self, model: &Model) -> WidgetState {
+        WidgetState::stepped(if self.waiting(model) { 1.0 } else { 0.0 }, 2)
+    }
+
+    /// The learnt param: a note learnt repaints the lamp.
+    fn params(&self) -> &[ParamIndex] {
+        &self.params
+    }
+
+    fn describe(&self, model: &Model) -> Option<String> {
+        let name = self.name.unwrap_or("Note");
+        Some(if self.waiting(model) {
+            format!("Play a note for {name}; click to cancel")
+        } else {
+            let note = model.get(self.params[0]);
+            format!("Learn {name} ({note:.0}) from the next note played")
+        })
+    }
+
+    fn attach(
+        &mut self,
+        control: &ControlSpec,
+        specs: &[ParamSpec],
+        _layout: &Layout,
+    ) -> Result<(), String> {
+        control_is("LearnButton", control, ControlKind::Button)?;
+        let spec = specs.get(self.params[0].index()).ok_or_else(|| {
+            format!(
+                "learns param {}, which isn't in the table. Give LearnButton a param of this plugin's",
+                self.params[0].index()
+            )
+        })?;
+        let slots = silkscreen_bridge::telemetry::ENGINE_VALUES;
+        if self.learning.source >= slots {
+            return Err(format!(
+                "learns {} from engine value {}, but an engine reports {slots}. \
+                 Give LearnButton a slot under {slots}",
+                spec.name, self.learning.source
+            ));
+        }
+        self.name = Some(spec.name);
+        Ok(())
+    }
+}
+
 /// `db` as a key's tooltip says it: "−3", "+6".
 fn fmt_db(db: f32) -> String {
     if db < 0.0 {

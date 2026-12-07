@@ -86,6 +86,11 @@ pub struct EditorState {
     licence: Option<Rc<dyn crate::Licence>>,
     /// The host's clipboard, for Paste.
     clipboard: Option<Rc<dyn crate::Clipboard>>,
+    /// The note learn waiting (`Model::learning`), and the bits its slot
+    /// held when it was armed: a note is a change from those.
+    learn: Option<(silkscreen_model::Learning, u32)>,
+    /// Params whose controls repaint because a learn was armed or ended.
+    learn_touched: Vec<ParamIndex>,
 }
 
 /// Builds a plugin's panel when its control asks for it.
@@ -164,6 +169,8 @@ impl EditorState {
             pages_changed: false,
             licence: None,
             clipboard: None,
+            learn: None,
+            learn_touched: Vec::new(),
         }
     }
 
@@ -392,6 +399,11 @@ impl EditorState {
     /// which a description may still read.
     fn drain_view(&mut self, mut damaged: impl FnMut(ControlId)) -> bool {
         let mut any = false;
+        for p in self.learn_touched.drain(..) {
+            for id in &self.param_controls[p.index()] {
+                damaged(*id);
+            }
+        }
         for event in self.model.log().read(&mut self.view_cursor) {
             any = true;
             for id in &self.param_controls[event.param().index()] {
@@ -412,7 +424,26 @@ impl EditorState {
     /// changes in `begin`/`end` so the host sees a gesture.
     pub fn edit(&mut self, f: impl FnOnce(&mut silkscreen_model::Edit<'_>)) {
         f(&mut self.model.edit(Origin::Ui));
+        self.follow_learning();
         self.flush_engine();
+    }
+
+    /// Catch up with `Model::learning` after an edit: a learn armed
+    /// waits for its slot to change from what it holds now; one armed or
+    /// ended repaints its controls.
+    fn follow_learning(&mut self) {
+        let now = self.model.learning();
+        if now == self.learn.map(|(l, _)| l) {
+            return;
+        }
+        if let Some((old, _)) = self.learn {
+            self.learn_touched.push(old.param);
+        }
+        self.learn = now.map(|l| {
+            self.learn_touched.push(l.param);
+            let held = self.live.engine_value(l.source);
+            (l, held.to_bits())
+        });
     }
 
     /// Open the panel `make` builds whenever `control`'s binding requests
@@ -495,6 +526,7 @@ impl EditorState {
 
     fn handle_control(&mut self, id: ControlId, event: &silkscreen_core::ControlEvent) {
         self.controller.handle_control(&mut self.model, id, event);
+        self.follow_learning();
         self.flush_engine();
     }
 

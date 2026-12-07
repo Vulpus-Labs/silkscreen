@@ -91,6 +91,11 @@ impl Live {
         }
     }
 
+    /// Engine value `n` as of the last tick; 0 past the slots.
+    pub(super) fn engine_value(&self, n: usize) -> f32 {
+        self.values.get(n).copied().unwrap_or(0.0)
+    }
+
     fn meter(&self, control: ControlId) -> Option<&MeterFeed> {
         self.meters.iter().find(|m| m.control == control)
     }
@@ -175,6 +180,20 @@ impl EditorState {
                 meter.reading = meter.ballistics.reading();
                 meter.generation += 1;
             }
+        }
+        // A note learn (design/model.md) takes the note its slot reports.
+        if let Some((learning, held)) = self.learn
+            && let Some(&value) = self.live.values.get(learning.source)
+            && value.to_bits() != held
+        {
+            let key = f32::from(silkscreen_bridge::LastNote::key(value));
+            let p = learning.param;
+            self.edit(|e| {
+                e.begin(p);
+                e.set(p, key);
+                e.end(p);
+                e.set_learning(None);
+            });
         }
     }
 

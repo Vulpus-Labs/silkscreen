@@ -15,13 +15,13 @@ pub mod preset;
 mod undo;
 
 pub use binding::{
-    Binding, BindingExt, Described, Dimmed, LevelCommand, PanelButton, ParamDropDown, ParamFader,
-    ParamKnob, ParamRadio, ParamSelector, ParamToggle, PresetAction, PresetButton, PresetCommand,
-    SyncedKnob, TabButton, Unbound, preset_arrow_w,
+    Binding, BindingExt, Described, Dimmed, LearnButton, LevelCommand, PanelButton, ParamDropDown,
+    ParamFader, ParamKnob, ParamRadio, ParamSelector, ParamToggle, PresetAction, PresetButton,
+    PresetCommand, SyncedKnob, TabButton, Unbound, preset_arrow_w,
 };
 pub use controller::{Controller, HostEvent};
 pub use log::{Cursor, EventLog, ModelEvent, Origin};
-pub use model::{Edit, Model, UiRequest};
+pub use model::{Edit, Learning, Model, UiRequest};
 pub use param::{Display, ParamIndex, ParamKind, ParamSpec, Taper};
 pub use preset::{AppVersion, FactoryPreset, Preset, UNVERSIONED};
 pub use undo::UndoEntry;

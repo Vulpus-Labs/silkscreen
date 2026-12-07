@@ -63,6 +63,18 @@ pub struct Model {
     log: EventLog,
     undo: UndoStack,
     requests: Vec<UiRequest>,
+    learning: Option<Learning>,
+}
+
+/// A note learn waiting for a note (design/model.md, Note learn): the next
+/// note-on the engine reports in value slot `source` sets `param` to its
+/// key, as one undo step.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Learning {
+    pub param: ParamIndex,
+    /// The engine value slot (`Engine::values`) the engine reports its
+    /// latest note-on in, as a `silkscreen_bridge::LastNote`.
+    pub source: usize,
 }
 
 impl Model {
@@ -75,7 +87,13 @@ impl Model {
             log: EventLog::new(),
             undo: UndoStack::new(),
             requests: Vec::new(),
+            learning: None,
         }
+    }
+
+    /// The note learn waiting for a note, if one is.
+    pub fn learning(&self) -> Option<Learning> {
+        self.learning
     }
 
     /// Requests bindings made since the last call, oldest first.
@@ -280,6 +298,14 @@ impl Edit<'_> {
         self.model.undo.begin_group();
         f(self);
         self.model.undo.end_group();
+    }
+
+    /// Wait for a note to learn into `learning.param`, or with `None`
+    /// stop waiting (design/model.md, Note learn). One learn waits at a
+    /// time: arming another replaces it. Changes no param and records
+    /// nothing; the learnt note is the undo step.
+    pub fn set_learning(&mut self, learning: Option<Learning>) {
+        self.model.learning = learning;
     }
 
     /// Ask the view for something (see [`UiRequest`]).

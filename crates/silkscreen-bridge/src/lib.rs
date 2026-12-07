@@ -46,7 +46,7 @@ pub use link::RecordingLink;
 pub use link::{EngineLink, NullLink};
 #[cfg(feature = "std")]
 pub use native::{EngineEnd, UiLink, bridge, bridge_with_frame};
-pub use note::NoteEvent;
+pub use note::{LastNote, NoteEvent};
 #[cfg(feature = "std")]
 pub use side::{EngineSide, patch_loaded};
 #[cfg(feature = "std")]

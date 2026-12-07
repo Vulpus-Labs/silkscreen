@@ -125,6 +125,26 @@ Hosts call `EditorState::undo` and `EditorState::redo` (the native host
 maps its Undo and Redo commands to them), which also flush the replayed
 events to the engine.
 
+### Note learn
+
+A param holding a MIDI note number, such as a drum's trigger note, can
+be learnt: arm it, play a note, and the param takes the key.
+
+- Notes never reach the editor ([engine-bridge.md](engine-bridge.md)),
+  so the engine reports its latest note-on as one of its values
+  (`Engine::values`), a `LastNote`: `count × 128 + key`, so a repeat of
+  the same key is still a change. The plugin picks the slot.
+- `Edit::set_learning(Some(Learning { param, source }))` arms a learn
+  from slot `source`; `None` stops waiting. One learn waits at a time,
+  and arming records nothing. `Model::learning` says which waits.
+  `LearnButton` does both from a click.
+- `EditorState` notes what the slot holds when the learn is armed. The
+  first tick that reads something else sets `param` to its key, clamped
+  to the param's range, as a complete `Ui` gesture: one undo step the
+  host records like any other. The learn then ends.
+- Without telemetry (`NullLink`) no note comes and the learn waits
+  until cancelled.
+
 ## Parameter specs
 
 A `ParamSpec` is a `const`-constructible description of one parameter:
@@ -271,6 +291,7 @@ the bindings in `ControlId` order for `EditorState::new`.
 | `PresetButton` | preset | none | Opens the preset browser, or steps with the ‹ and › at its ends |
 | `PresetCommand` | action | none | Save, Save As, Init, Randomise, Previous, Next or Browse |
 | `LevelCommand` | action | Continuous gain | Sets a linear gain param so an engine meter's slow peak lands at a target dBFS, as one undo step |
+| `LearnButton` | button | A note number | Arms a note learn (below); a second click cancels; its lamp lights while it waits |
 | `Unbound` | scope, meter, canvas | none | Display only: no input, no tooltip |
 
 Every built-in edit is bracketed by a gesture. Several radio buttons

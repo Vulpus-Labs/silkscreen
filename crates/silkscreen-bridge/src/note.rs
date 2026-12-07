@@ -66,9 +66,74 @@ fn bend_value(raw: u16) -> f32 {
     }
 }
 
+/// The latest note-on, as an engine value (`Engine::values`) the editor's
+/// note learn reads (design/model.md, Note learn). An engine calls
+/// [`on`](Self::on) for each note-on and reports [`value`](Self::value)
+/// in the slot its `LearnButton`s name.
+///
+/// The value counts note-ons as well as naming the key, so the editor
+/// sees a repeat of the same key: `count × 128 + key`, the count wrapping
+/// so every value is an integer an `f32` holds exactly.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LastNote(u32);
+
+impl LastNote {
+    /// Counts wrap here: 128 × this is 2²⁴, an `f32`'s exact integers.
+    const COUNTS: u32 = 1 << 17;
+
+    /// None seen yet.
+    pub const fn new() -> Self {
+        Self(0)
+    }
+
+    /// A note-on of `key`.
+    pub const fn on(&mut self, key: u8) {
+        let count = (self.0 / 128 + 1) % Self::COUNTS;
+        self.0 = count * 128 + (key & 0x7F) as u32;
+    }
+
+    /// What to report: changes with every note-on.
+    #[allow(clippy::cast_precision_loss)] // under 2^24: exact
+    pub const fn value(&self) -> f32 {
+        self.0 as f32
+    }
+
+    /// The key a reported `value` names.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    pub fn key(value: f32) -> u8 {
+        // Exact for anything `value` gives; anything else still names a key.
+        (value.max(0.0) as u32 % 128) as u8
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn last_note_names_its_key_and_changes_on_a_repeat() {
+        let mut last = LastNote::new();
+        last.on(36);
+        let first = last.value();
+        assert_eq!(LastNote::key(first), 36);
+        last.on(36);
+        assert_ne!(last.value().to_bits(), first.to_bits(), "a repeat shows");
+        assert_eq!(LastNote::key(last.value()), 36);
+        last.on(0xC8);
+        assert_eq!(LastNote::key(last.value()), 0x48);
+    }
+
+    #[test]
+    fn last_note_wraps_within_exact_integers() {
+        let mut last = LastNote::new();
+        for _ in 0..LastNote::COUNTS + 3 {
+            last.on(127);
+            let v = last.value();
+            assert_eq!(v as u32 as f32, v);
+            assert!(v < 16_777_216.0);
+        }
+        assert_eq!(LastNote::key(last.value()), 127);
+    }
 
     #[test]
     fn note_on_and_off() {
