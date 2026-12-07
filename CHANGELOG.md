@@ -11,6 +11,8 @@ the latest tag, so a breaking change fails until the version is raised.
 
 ## Unreleased
 
+## 0.3.6 (2026-12-07)
+
 - Note learn: `LearnButton` arms a learn of a note-number param, and the
   next note-on the engine reports in a value slot (`LastNote`) sets it,
   as one undo step (design/model.md, Note learn; 0029).
