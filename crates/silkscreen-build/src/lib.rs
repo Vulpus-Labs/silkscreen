@@ -126,8 +126,11 @@ pub struct PageGroupInfo {
     /// The union of its pages' art bounds, logical.
     pub region: Rect,
     /// Page `n`'s faceplate: the SVG with the controls layer and every
-    /// other page's art removed.
+    /// other page's art removed. A pop-up's from page 1: its page 0 is
+    /// closed and has none.
     pub page_svgs: Vec<String>,
+    /// Whether the group is a pop-up (`popup.<group>.<page>` art).
+    pub popup: bool,
 }
 
 /// What [`Faceplate::generate`] wrote.
@@ -308,12 +311,14 @@ impl Faceplate {
                     name: art.group.clone(),
                     region: bounds,
                     page_svgs: Vec::new(),
+                    popup: art.popup,
                 });
             }
         }
         for group in &mut pages {
             let count = layer.pages.iter().filter(|p| p.group == group.name).count();
-            for n in 0..count {
+            let first = usize::from(group.popup);
+            for n in first..first + count {
                 let others: Vec<_> = layer
                     .pages
                     .iter()
@@ -487,7 +492,8 @@ impl Faceplate {
             let mut pages: Vec<Vec<(f32, codegen::PngRef)>> = Vec::new();
             // Each page's rasters so far, to share the first of any that match.
             let mut rendered: Vec<Vec<Vec<u8>>> = Vec::new();
-            for (n, svg) in group.page_svgs.iter().enumerate() {
+            let first = usize::from(group.popup);
+            for (n, svg) in (first..).zip(&group.page_svgs) {
                 let key = base
                     .clone()
                     .with("page")
@@ -522,6 +528,7 @@ impl Faceplate {
                 name: group.name.clone(),
                 region: group.region,
                 pages,
+                popup: group.popup,
             });
         }
         Ok(page_code)

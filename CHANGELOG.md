@@ -11,6 +11,16 @@ the latest tag, so a breaking change fails until the version is raised.
 
 ## Unreleased
 
+### Added
+
+- Pop-up page groups (design/faceplates.md): art declared
+  `popup.<group>.<n>` opens above the faceplate from the group's tabs,
+  and closes on Escape, a press outside it or its tab again.
+  `PageGroup` gains `popup`, `PageGroup::popup`, `page_count`, `art`
+  and `is_open`; `Layout` gains `popup_at`, `open_popups` and
+  `on_popup`. Adding the `popup` field to `PageGroup`, whose fields are
+  public, is a breaking change: the next release is 0.5.0.
+
 ## 0.4.1 (2026-12-08)
 
 ### Fixed

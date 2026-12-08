@@ -188,7 +188,7 @@ impl EditorState {
     pub fn show_page(&mut self, group: u16, page: u16) {
         let g = &self.layout.pages[usize::from(group)];
         assert!(
-            usize::from(page) < g.pages.len(),
+            usize::from(page) < g.page_count(),
             "page group {} has no page {page}",
             g.name
         );
@@ -200,7 +200,8 @@ impl EditorState {
     }
 
     /// The editor's UI state, to save with the project (design/faceplates.md): each
-    /// page group's shown page as `("page.<group>", "<n>")`, and the
+    /// page group's shown page as `("page.<group>", "<n>")` (not a
+    /// pop-up's: one opens closed), and the
     /// current preset (design/presets.md) as `preset.name`, `preset.place`
     /// (`factory:<category>`, `user:` for Uncategorised, or
     /// `user:<folder>`) and `preset.modified` (`1`), each when there is
@@ -211,6 +212,7 @@ impl EditorState {
             .pages
             .iter()
             .zip(&self.pages)
+            .filter(|(g, _)| !g.popup)
             .map(|(g, n)| (format!("page.{}", g.name), n.to_string()))
             .collect();
         if let Some(name) = &self.presets.label.name {
@@ -274,7 +276,8 @@ impl EditorState {
             else {
                 continue;
             };
-            if usize::from(page) < self.layout.pages[usize::from(group)].pages.len() {
+            let g = &self.layout.pages[usize::from(group)];
+            if !g.popup && usize::from(page) < g.page_count() {
                 self.show_page(group, page);
             }
         }
@@ -611,6 +614,38 @@ fn widgets(state: &EditorState) -> (Vec<Box<dyn silkscreen_core::Widget>>, LiveW
     (widgets, live)
 }
 
+/// Close an open pop-up page (design/faceplates.md) on Escape, or on a
+/// press outside it that isn't on one of its group's tabs; whether
+/// `event` did, and so goes no further.
+fn close_popup(state: &mut EditorState, event: &RawKind) -> bool {
+    let layout = state.layout;
+    let top = match *event {
+        RawKind::Key {
+            key: silkscreen_core::Key::Escape,
+            pressed: true,
+            ..
+        } => layout.open_popups(&state.pages).last(),
+        RawKind::PointerDown { pos, .. } => {
+            let tab = layout
+                .hit_test_shown(pos, &state.pages)
+                .and_then(|id| state.tab_page(id));
+            layout
+                .open_popups(&state.pages)
+                .filter(|&g| {
+                    !layout.pages[usize::from(g)].region.contains(pos)
+                        && tab.is_none_or(|(tg, _)| tg != g)
+                })
+                .last()
+        }
+        _ => None,
+    };
+    let Some(group) = top else {
+        return false;
+    };
+    state.show_page(group, 0);
+    true
+}
+
 /// The page shown in tab `spec`'s group.
 fn spec_page(state: &EditorState, spec: &silkscreen_core::ControlSpec) -> Option<u16> {
     let (group, _) = state.tab_page(spec.id)?;
@@ -772,6 +807,10 @@ impl EditorView {
             && self.strip.is_some_and(|r| r.contains(pos))
         {
             self.open_panel(state, Box::new(crate::Unlock::centred(state.layout.size)));
+            self.sync(state);
+            return;
+        }
+        if close_popup(state, &event.kind) {
             self.sync(state);
             return;
         }
@@ -974,7 +1013,10 @@ impl EditorView {
                 }
                 UiRequest::ShowPage { control } => {
                     if let Some((group, page)) = state.tab_page(control) {
-                        state.show_page(group, page);
+                        // A pop-up's open page's tab closes it.
+                        let popup = state.layout.pages[usize::from(group)].popup;
+                        let open = state.pages[usize::from(group)] == page;
+                        state.show_page(group, if popup && open { 0 } else { page });
                     }
                 }
                 UiRequest::Action { id, value } => {

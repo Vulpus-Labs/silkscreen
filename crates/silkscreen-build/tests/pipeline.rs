@@ -724,6 +724,65 @@ fn error_page_groups_must_agree() {
     assert!(e.contains("tab.<group>.<position>"), "{e}");
 }
 
+const TWO_POPUPS: &str = r##"<g id="popup.ed.1"><rect x="10" y="30" width="100" height="60" fill="#300"/></g>
+      <g id="popup.ed.2"><rect x="10" y="30" width="100" height="60" fill="#030"/></g>"##;
+
+#[test]
+fn popup_pages_start_at_1() {
+    let a = analyze(&paged(
+        TWO_POPUPS,
+        r##"<rect id="tab.ed.1" x="10" y="5" width="40" height="20" fill="#f0f"/>
+        <rect id="tab.ed.2" x="60" y="5" width="40" height="20" fill="#f0f"/>
+        <g data-page="ed.2"><rect id="knob.time" x="20" y="40" width="20" height="20" fill="#f0f"/></g>"##,
+    ))
+    .unwrap();
+    assert!(a.pages[0].popup);
+    assert_eq!(a.pages[0].page_svgs.len(), 2, "page 0 is closed: no art");
+    assert!(a.pages[0].page_svgs[1].contains("popup.ed.2"));
+    assert!(!a.pages[0].page_svgs[1].contains("popup.ed.1"));
+    assert!(!a.faceplate_svg.contains("popup.ed"));
+    assert_eq!(a.controls[2].page, Some(("ed".to_owned(), 2)));
+}
+
+#[test]
+fn error_popup_groups_must_agree() {
+    let tabs = r##"<rect id="tab.ed.1" x="10" y="5" width="40" height="20" fill="#f0f"/>
+        <rect id="tab.ed.2" x="60" y="5" width="40" height="20" fill="#f0f"/>"##;
+    // A tab 0, which a pop-up doesn't have.
+    let e = err(&paged(
+        TWO_POPUPS,
+        r##"<rect id="tab.ed.0" width="5" height="5" fill="#f0f"/><rect id="tab.ed.1" x="9" width="5" height="5" fill="#f0f"/>"##,
+    ));
+    assert!(e.contains("is a pop-up, so has no tab 0"), "{e}");
+    // A tab with no page.
+    let e = err(&paged(
+        r##"<g id="popup.ed.1"><rect x="10" y="30" width="100" height="60" fill="#300"/></g>"##,
+        tabs,
+    ));
+    assert!(
+        e.contains("has 2 tabs but no page 2") && e.contains("id=\"popup.ed.2\""),
+        "{e}"
+    );
+    // Pop-up and inline pages in one group.
+    let e = err(&paged(
+        r##"<g id="popup.ed.1"><rect x="10" y="30" width="100" height="60" fill="#300"/></g>
+        <g id="page.ed.2"><rect x="10" y="30" width="100" height="60" fill="#030"/></g>"##,
+        tabs,
+    ));
+    assert!(e.contains("both pop-up and inline pages"), "{e}");
+    // A control on the closed page.
+    let e = err(&paged(
+        TWO_POPUPS,
+        &format!(
+            r##"{tabs}<g data-page="ed.0"><rect id="knob.x" x="20" y="40" width="9" height="9" fill="#f0f"/></g>"##
+        ),
+    ));
+    assert!(
+        e.contains("is on page 0") && e.contains("start at 1"),
+        "{e}"
+    );
+}
+
 #[test]
 fn fetch_mode_names_every_png_by_url_and_lists_them() {
     let dir = out_dir("fetch");

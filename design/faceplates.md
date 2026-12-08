@@ -300,3 +300,29 @@ Controls on pages carry `.on_page(group, n)` in `CONTROLS`.
   page.
 - The shown pages are saved with the project as UI state
   (`EditorState::ui_state`, keys `page.<group>`) and restored on load.
+
+### Pop-up pages
+
+A pop-up group opens a page above the faceplate and closes it again: a
+voice's settings opened from its mixer strip, say.
+
+- Its art is `<g id="popup.<group>.<n>">`, `n` from 1; page 0 is closed,
+  with no art, and is shown at first. Its tabs are `tab.<group>.<n>`,
+  also from 1, and its controls sit in `<g data-page="<group>.<n>">` as
+  for any page. A group's art is all `popup.` or all `page.`; a pop-up
+  has no tab 0.
+- `PageGroup::popup` marks one. `PageGroup::pages` then holds pages 1
+  to n; `page_count` counts the closed page and `art(page)` is `None`
+  for it.
+- The compositor draws the base, inline pages and every control not on
+  a pop-up, then each open pop-up's page cropped to its region, then
+  that page's controls. Draw a pop-up's art to cover its region: the
+  crop includes whatever base art lies inside the region, but no base
+  controls.
+- Inside an open pop-up's region only its controls are hit, and a
+  base control wholly under it isn't repainted.
+- In the editor, a press outside an open pop-up closes it and goes no
+  further, unless it lands on one of the group's tabs, which shows that
+  tab's page; a press on the open page's tab closes it, and Escape
+  closes the topmost. A pop-up isn't saved as UI state: an editor opens
+  with every pop-up closed.

@@ -39,6 +39,8 @@ pub(crate) struct PageGroupCode {
     pub name: String,
     pub region: silkscreen_core::Rect,
     pub pages: Vec<Vec<(f32, PngRef)>>,
+    /// A pop-up group: `pages` from page 1.
+    pub popup: bool,
 }
 
 /// Generate the module. Output depends only on the input, so the same SVG
@@ -292,8 +294,13 @@ pub(crate) fn generate(input: &Input) -> String {
             let r = g.region;
             let _ = writeln!(
                 s,
-                "    {core}::PageGroup::new({:?}, {core}::Rect::new({:?}, {:?}, {:?}, {:?}), &[",
-                g.name, r.x, r.y, r.w, r.h
+                "    {core}::PageGroup::{}({:?}, {core}::Rect::new({:?}, {:?}, {:?}, {:?}), &[",
+                if g.popup { "popup" } else { "new" },
+                g.name,
+                r.x,
+                r.y,
+                r.w,
+                r.h
             );
             for page in &g.pages {
                 let _ = writeln!(

@@ -30,6 +30,8 @@ pub(crate) struct Marker {
 pub(crate) struct PageArt {
     pub group: String,
     pub page: u16,
+    /// Declared `popup.<group>.<page>`: the group is a pop-up.
+    pub popup: bool,
     pub id: String,
     /// Byte range of the group element in the source text.
     pub range: Range<usize>,
@@ -186,7 +188,8 @@ fn page_children<'a, 'input>(
     Ok(children)
 }
 
-/// Every `<g id="page.<group>.<page>">` outside the controls layer.
+/// Every `<g id="page.<group>.<page>">` or `<g id="popup.<group>.<page>">`
+/// outside the controls layer.
 fn page_arts(
     path: &Path,
     doc: &roxmltree::Document,
@@ -194,8 +197,11 @@ fn page_arts(
 ) -> Result<Vec<PageArt>, BuildError> {
     let mut pages = Vec::new();
     for n in doc.descendants().filter(roxmltree::Node::is_element) {
-        let Some(rest) = n.attribute("id").and_then(|id| id.strip_prefix("page.")) else {
-            continue;
+        let id = n.attribute("id").unwrap_or_default();
+        let (prefix, rest) = match (id.strip_prefix("page."), id.strip_prefix("popup.")) {
+            (Some(rest), _) => ("page", rest),
+            (_, Some(rest)) => ("popup", rest),
+            _ => continue,
         };
         let parsed = rest
             .split_once('.')
@@ -206,8 +212,8 @@ fn page_arts(
                 path: path.to_path_buf(),
                 group: rest.to_owned(),
                 problem: format!(
-                    "(line {}): id=\"page.{rest}\" is not of the form \"page.<group>.<page>\". \
-                     Write e.g. id=\"page.fx.0\"",
+                    "(line {}): id=\"{prefix}.{rest}\" is not of the form \"{prefix}.<group>.<page>\". \
+                     Write e.g. id=\"{prefix}.fx.1\"",
                     doc.text_pos_at(n.range().start).row
                 ),
             });
@@ -217,7 +223,7 @@ fn page_arts(
                 path: path.to_path_buf(),
                 group: group.to_owned(),
                 problem: format!(
-                    "(line {}): page art id=\"page.{rest}\" is inside the controls layer. \
+                    "(line {}): page art id=\"{prefix}.{rest}\" is inside the controls layer. \
                      Put a page's art outside it, and its controls in <g data-page=\"{rest}\">",
                     doc.text_pos_at(n.range().start).row
                 ),
@@ -226,7 +232,8 @@ fn page_arts(
         pages.push(PageArt {
             group: group.to_owned(),
             page,
-            id: format!("page.{rest}"),
+            popup: prefix == "popup",
+            id: format!("{prefix}.{rest}"),
             range: n.range(),
         });
     }
@@ -245,8 +252,39 @@ fn tab(rest: &str) -> Result<(ControlKind, String), BadIdReason> {
     }
 }
 
-/// One page group's tabs and pages are both exactly `0..n`, and its
-/// controls are on one of its pages.
+/// Whether `group` is a pop-up: its art is `popup.` and none `page.`,
+/// and it has no tab 0.
+fn is_popup(
+    err: &dyn Fn(&str, String) -> BuildError,
+    group: &str,
+    tabs: &[u16],
+    pages: &[PageArt],
+) -> Result<bool, BuildError> {
+    let popup = pages.iter().any(|p| p.group == group && p.popup);
+    if popup && let Some(p) = pages.iter().find(|p| p.group == group && !p.popup) {
+        return Err(err(
+            group,
+            format!(
+                "has both pop-up and inline pages (id=\"{}\"). Declare every page of a \
+                 group as id=\"popup.{group}.<page>\" or every one as id=\"page.{group}.<page>\"",
+                p.id
+            ),
+        ));
+    }
+    if popup && tabs.first() == Some(&0) {
+        return Err(err(
+            group,
+            format!(
+                "is a pop-up, so has no tab 0: its page 0 is closed. Number its tabs from 1, \
+                 e.g. id=\"tab.{group}.1\""
+            ),
+        ));
+    }
+    Ok(popup)
+}
+
+/// One page group's tabs and pages are both exactly `0..n` (a pop-up's
+/// `1..=n`), and its controls are on one of its pages.
 fn check_group(
     path: &Path,
     group: &str,
@@ -272,8 +310,10 @@ fn check_group(
         .collect();
     tabs.sort_unstable();
     arts.sort_unstable();
+    let popup = is_popup(&err, group, &tabs, pages)?;
+    let (first, prefix) = if popup { (1u16, "popup") } else { (0, "page") };
     let gap = |v: &[u16]| {
-        (0u16..)
+        (first..)
             .zip(v)
             .find(|(want, got)| want != *got)
             .map(|(w, _)| w)
@@ -288,20 +328,27 @@ fn check_group(
         return Err(err(
             group,
             format!(
-                "has {} tabs but no tab {missing}. Number a group's tabs 0, 1, 2, ... with no \
-                 gaps or repeats, e.g. id=\"tab.{group}.{missing}\"",
-                tabs.len()
+                "has {} tabs but no tab {missing}. Number a group's tabs {first}, {}, {}, ... \
+                 with no gaps or repeats{}, e.g. id=\"tab.{group}.{missing}\"",
+                tabs.len(),
+                first + 1,
+                first + 2,
+                if popup {
+                    " (a pop-up's page 0 is closed)"
+                } else {
+                    ""
+                }
             ),
         ));
     }
     if let Some(missing) =
-        gap(&arts).or_else(|| (arts.len() < tabs.len()).then_some(arts.len() as u16))
+        gap(&arts).or_else(|| (arts.len() < tabs.len()).then_some(first + arts.len() as u16))
     {
         return Err(err(
             group,
             format!(
                 "has {} tabs but no page {missing}. Give each tab its page's art in \
-                 <g id=\"page.{group}.{missing}\">, outside the controls layer",
+                 <g id=\"{prefix}.{group}.{missing}\">, outside the controls layer",
                 tabs.len()
             ),
         ));
@@ -313,24 +360,29 @@ fn check_group(
                 "has {} pages but {} tabs. Add id=\"tab.{group}.{}\", or remove the page",
                 arts.len(),
                 tabs.len(),
-                tabs.len()
+                usize::from(first) + tabs.len()
             ),
         ));
     }
     if let Some(m) = markers.iter().find(|m| {
-        m.page
-            .as_ref()
-            .is_some_and(|(g, n)| g == group && usize::from(*n) >= tabs.len())
+        m.page.as_ref().is_some_and(|(g, n)| {
+            g == group && (*n < first || usize::from(*n) >= usize::from(first) + tabs.len())
+        })
     }) {
         let (_, n) = m.page.as_ref().expect("found by its page");
         return Err(err(
             group,
             format!(
                 "has {} pages, but control \"{}\" (line {}) is on page {n}. Put it in an \
-                 existing page's <g data-page>",
+                 existing page's <g data-page>{}",
                 tabs.len(),
                 m.id,
-                m.line
+                m.line,
+                if popup {
+                    " (a pop-up's pages start at 1)"
+                } else {
+                    ""
+                }
             ),
         ));
     }

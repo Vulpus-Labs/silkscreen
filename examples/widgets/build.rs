@@ -8,6 +8,8 @@ fn main() {
     silkscreen_build::Faceplate::new("canvas.svg").build();
     // A page group: three tabs, each page with its own art and controls.
     silkscreen_build::Faceplate::new("pages.svg").build();
+    // A pop-up page group: two tabs, each opening its page above the panel.
+    silkscreen_build::Faceplate::new("popup.svg").build();
     // The factory presets (design/presets.md), checked and embedded.
     silkscreen_build::FactoryBank::new("presets/factory").build();
 }

@@ -9,6 +9,8 @@
 //!
 //! Page groups ([design/faceplates.md]) restore their region from the shown page's
 //! faceplate instead, and only controls off pages or on shown pages draw.
+//! An open pop-up group's page is drawn after those controls, and its own
+//! controls after it.
 //!
 //! [design/faceplates.md]: https://github.com/Vulpus-Labs/silkscreen/blob/main/design/faceplates.md
 //!
@@ -129,7 +131,7 @@ impl Compositor {
             page_crops: layout
                 .pages
                 .iter()
-                .map(|g| vec![None; g.pages.len()])
+                .map(|g| vec![None; g.page_count()])
                 .collect(),
         };
         c.set_regions();
@@ -161,7 +163,7 @@ impl Compositor {
     pub fn show_page(&mut self, group: u16, page: u16) {
         let g = &self.layout.pages[usize::from(group)];
         assert!(
-            usize::from(page) < g.pages.len(),
+            usize::from(page) < g.page_count(),
             "page group {} has no page {page}",
             g.name
         );
@@ -182,10 +184,13 @@ impl Compositor {
             if self.page_crops[i][page].is_some() {
                 continue;
             }
+            let Some(art) = group.art(self.shown[i]) else {
+                continue;
+            };
             for other in group.pages {
                 EmbeddedRaster::new(other).want(self.scale);
             }
-            let mut raster = EmbeddedRaster::new(&group.pages[page]);
+            let mut raster = EmbeddedRaster::new(art);
             let r = group
                 .region
                 .to_physical(self.scale)
@@ -256,16 +261,33 @@ impl Compositor {
     }
 
     pub fn damage_control(&mut self, id: ControlId) {
-        let r = self.layout.control(id).rect.to_physical(self.scale);
+        let spec = self.layout.control(id);
+        let r = spec.rect.to_physical(self.scale);
         // Hidden behind an opaque overlay: nothing to show for it.
         let hidden = self.overlays.iter().chain(&self.top).any(|o| {
             o.opaque()
                 .and_then(|q| q.to_physical(self.scale).shrunk_inside())
                 .is_some_and(|q| q.intersect(&r) == Some(r))
         });
-        if !hidden {
+        if !hidden && !self.under_popup(spec) {
             self.damage(r);
         }
+    }
+
+    /// Whether `spec` is a control drawn below an open pop-up that
+    /// covers it wholly: nothing of it shows.
+    fn under_popup(&self, spec: &ControlSpec) -> bool {
+        if self.layout.on_popup(spec) {
+            return false;
+        }
+        self.layout
+            .open_popups(&self.shown)
+            .filter_map(|g| self.regions[usize::from(g)])
+            .filter_map(|q| q.shrunk_inside())
+            .any(|q| {
+                let r = spec.rect.to_physical(self.scale);
+                q.intersect(&r) == Some(r)
+            })
     }
 
     /// Show `overlay` above the others (and below the top one), damaging
@@ -355,7 +377,7 @@ impl Compositor {
     /// state of controls it won't draw.
     pub fn will_draw(&self, id: ControlId) -> bool {
         let spec = self.layout.control(id);
-        if !spec.is_shown(&self.shown) {
+        if !spec.is_shown(&self.shown) || self.under_popup(spec) {
             return false;
         }
         let r = spec.rect.to_physical(self.scale);
@@ -474,26 +496,10 @@ impl Compositor {
             }
             let scratch = &mut self.scratch[..bytes];
             copy_rect(faceplate.data(), faceplate.width(), s, scratch, s.w, 0, 0);
-            for ((region, crops), &page) in
-                self.regions.iter().zip(&self.page_crops).zip(&self.shown)
-            {
-                let (Some(region), Some(Crop { pixels: crop, .. })) =
-                    (region, &crops[usize::from(page)])
-                else {
-                    continue;
-                };
-                let Some(over) = region.intersect(&s) else {
-                    continue;
-                };
-                copy_rect(
-                    crop.data(),
-                    crop.width(),
-                    IRect::new(over.x - region.x, over.y - region.y, over.w, over.h),
-                    scratch,
-                    s.w,
-                    over.x - s.x,
-                    over.y - s.y,
-                );
+            for (g, group) in self.layout.pages.iter().enumerate() {
+                if !group.popup {
+                    copy_page(&self.regions, &self.page_crops, &self.shown, g, s, scratch);
+                }
             }
             let to_scratch = Transform::from_row(
                 self.scale,
@@ -504,14 +510,27 @@ impl Compositor {
                 -(s.y as f32),
             );
             {
-                WidgetPass {
-                    controls: self.layout.controls,
+                let mut pass = WidgetPass {
+                    layout: self.layout,
                     widgets: &self.widgets,
                     shown: &self.shown,
                     scale: self.scale,
                     states,
+                    layer: None,
+                };
+                pass.draw(scratch, s, to_scratch, &mut self.under);
+                for g in self.layout.open_popups(&self.shown) {
+                    copy_page(
+                        &self.regions,
+                        &self.page_crops,
+                        &self.shown,
+                        usize::from(g),
+                        s,
+                        scratch,
+                    );
+                    pass.layer = Some(g);
+                    pass.draw(scratch, s, to_scratch, &mut self.under);
                 }
-                .draw(scratch, s, to_scratch, &mut self.under);
                 let mut canvas =
                     PixmapMut::from_bytes(scratch, s.w, s.h).expect("damage rects are non-empty");
                 if let (Some(r), Some(text)) = (badge_rect, self.badge.as_deref())
@@ -540,21 +559,62 @@ impl Compositor {
     }
 }
 
+/// Copy group `g`'s shown page, if it has art, over the part of
+/// `scratch` (`s`-sized) its region meets.
+fn copy_page(
+    regions: &[Option<IRect>],
+    page_crops: &[Vec<Option<Crop>>],
+    shown: &[u16],
+    g: usize,
+    s: IRect,
+    scratch: &mut [u8],
+) {
+    let (Some(region), Some(Crop { pixels: crop, .. })) =
+        (&regions[g], &page_crops[g][usize::from(shown[g])])
+    else {
+        return;
+    };
+    let Some(over) = region.intersect(&s) else {
+        return;
+    };
+    copy_rect(
+        crop.data(),
+        crop.width(),
+        IRect::new(over.x - region.x, over.y - region.y, over.w, over.h),
+        scratch,
+        s.w,
+        over.x - s.x,
+        over.y - s.y,
+    );
+}
+
 /// What one damage rect's widget pass reads.
 struct WidgetPass<'a> {
-    controls: &'a [ControlSpec],
+    layout: &'a Layout,
     widgets: &'a [Box<dyn Widget>],
     shown: &'a [u16],
     scale: f32,
     states: &'a [WidgetState],
+    /// The pop-up group whose controls this pass draws; `None` draws
+    /// every control not on a pop-up.
+    layer: Option<u16>,
 }
 
 impl WidgetPass<'_> {
-    /// Draw every shown widget meeting `s` into `scratch` (`s`-sized),
-    /// fading dimmed ones; `under` keeps what a dimmed one covered.
+    /// Draw every shown widget of the pass's layer meeting `s` into
+    /// `scratch` (`s`-sized), fading dimmed ones; `under` keeps what a
+    /// dimmed one covered.
     fn draw(&self, scratch: &mut [u8], s: IRect, to_scratch: Transform, under: &mut Vec<u8>) {
-        for (spec, widget) in self.controls.iter().zip(self.widgets) {
+        for (spec, widget) in self.layout.controls.iter().zip(self.widgets) {
             if !spec.is_shown(self.shown) {
+                continue;
+            }
+            let layer = if self.layout.on_popup(spec) {
+                spec.page.map(|r| r.group)
+            } else {
+                None
+            };
+            if layer != self.layer {
                 continue;
             }
             let Some(r) = spec.rect.to_physical(self.scale).intersect(&s) else {

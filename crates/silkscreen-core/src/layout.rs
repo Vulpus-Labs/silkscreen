@@ -181,12 +181,18 @@ pub struct PageRef {
 /// `region` is used.
 ///
 /// [design/faceplates.md]: https://github.com/Vulpus-Labs/silkscreen/blob/main/design/faceplates.md
+///
+/// A pop-up group's page 0 is closed: it has no art and shows nothing,
+/// and its pages are drawn above every control not on one of them.
 #[derive(Debug)]
 pub struct PageGroup {
     pub name: &'static str,
     /// Logical bounds of every page's art.
     pub region: Rect,
+    /// Each page's art; a pop-up group's from page 1.
     pub pages: &'static [EmbeddedPngs],
+    /// Whether the group is a pop-up.
+    pub popup: bool,
 }
 
 impl PageGroup {
@@ -195,7 +201,35 @@ impl PageGroup {
             name,
             region,
             pages,
+            popup: false,
         }
+    }
+
+    /// A pop-up group: `pages[i]` is page `i + 1`'s art.
+    pub const fn popup(name: &'static str, region: Rect, pages: &'static [EmbeddedPngs]) -> Self {
+        Self {
+            name,
+            region,
+            pages,
+            popup: true,
+        }
+    }
+
+    /// How many pages the group has, a pop-up's closed page included.
+    pub const fn page_count(&self) -> usize {
+        self.pages.len() + self.popup as usize
+    }
+
+    /// Page `page`'s art: `None` for a pop-up's closed page, or past
+    /// the end.
+    pub fn art(&self, page: u16) -> Option<&'static EmbeddedPngs> {
+        let i = usize::from(page).checked_sub(usize::from(self.popup))?;
+        self.pages.get(i)
+    }
+
+    /// Whether the group is a pop-up showing `page`, so drawn on top.
+    pub const fn is_open(&self, page: u16) -> bool {
+        self.popup && page != 0
     }
 }
 
@@ -336,13 +370,47 @@ impl Layout {
 
     /// The control under `p` while each group `g` shows page `shown[g]`.
     /// Later controls are drawn on top, so they win. Display-only controls
-    /// and controls on hidden pages aren't hit.
+    /// and controls on hidden pages aren't hit. Inside an open pop-up's
+    /// region, only its page's controls are.
     pub fn hit_test_shown(&self, p: Point, shown: &[u16]) -> Option<ControlId> {
+        let popup = self.popup_at(p, shown);
         self.controls
             .iter()
             .rev()
-            .find(|c| !c.kind.is_display() && c.is_shown(shown) && c.rect.contains(p))
+            .find(|c| {
+                !c.kind.is_display()
+                    && c.is_shown(shown)
+                    && c.rect.contains(p)
+                    && popup.is_none_or(|g| c.page.is_some_and(|r| r.group == g))
+            })
             .map(|c| c.id)
+    }
+
+    /// The topmost open pop-up group whose region holds `p`.
+    pub fn popup_at(&self, p: Point, shown: &[u16]) -> Option<u16> {
+        self.open_popups(shown)
+            .filter(|&g| self.pages[usize::from(g)].region.contains(p))
+            .last()
+    }
+
+    /// The pop-up groups open while each group `g` shows `shown[g]`, in
+    /// drawing order.
+    pub fn open_popups<'a>(&'a self, shown: &'a [u16]) -> impl Iterator<Item = u16> + 'a {
+        self.pages
+            .iter()
+            .zip(shown)
+            .enumerate()
+            .filter(|(_, (g, page))| g.is_open(**page))
+            .map(|(i, _)| u16::try_from(i).expect("page groups fit u16"))
+    }
+
+    /// Whether control `c` is drawn above the base: on a pop-up's page.
+    pub fn on_popup(&self, c: &ControlSpec) -> bool {
+        c.page.is_some_and(|r| {
+            self.pages
+                .get(usize::from(r.group))
+                .is_some_and(|g| g.popup)
+        })
     }
 }
 

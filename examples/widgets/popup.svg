@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="160">
+  <!-- A pop-up page group (design/faceplates.md): two tabs, each opening
+       its page above the panel; page 0 is closed. No text, so no fonts. -->
+  <rect width="240" height="160" fill="#1c1d20"/>
+  <rect x="4" y="4" width="232" height="152" rx="6" fill="#2b2d31" stroke="#45474d"/>
+  <circle cx="125" cy="95" r="32" fill="none" stroke="#45474d" stroke-width="2"/>
+  <g id="popup.edit.1">
+    <rect x="70" y="44" width="150" height="104" rx="4" fill="#23302a" stroke="#3f6b55" stroke-width="2"/>
+  </g>
+  <g id="popup.edit.2">
+    <rect x="70" y="44" width="150" height="104" rx="4" fill="#302a23" stroke="#6b553f" stroke-width="2"/>
+  </g>
+  <g id="controls">
+    <rect id="tab.edit.1" x="12" y="12" width="68" height="22" fill="#f0f"/>
+    <rect id="tab.edit.2" x="86" y="12" width="68" height="22" fill="#f0f"/>
+    <rect id="knob.amount" x="100" y="70" width="50" height="50" fill="#f0f"/>
+    <rect id="toggle.first_on" x="14" y="100" width="40" height="40" fill="#f0f"/>
+    <g data-page="edit.1">
+      <rect id="fader.time" x="84" y="54" width="24" height="82" fill="#f0f"/>
+    </g>
+    <g data-page="edit.2">
+      <rect id="toggle.second_on" x="170" y="74" width="40" height="40" fill="#f0f"/>
+    </g>
+  </g>
+</svg>

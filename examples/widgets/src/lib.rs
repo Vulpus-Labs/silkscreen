@@ -153,6 +153,27 @@ pub fn pages_editor(link: Box<dyn EngineLink>) -> Editor {
     Editor::new(state, Box::new(EmbeddedRaster::new(&pages::FACEPLATE)))
 }
 
+/// Generated from `popup.svg`: a pop-up page group of two tabs
+/// (design/faceplates.md).
+pub mod popup {
+    include!(concat!(env!("OUT_DIR"), "/popup.rs"));
+}
+
+/// The pop-up group's editor, on [`PAGE_PARAMS`]: a knob under the
+/// pop-up, a switch beside it, and a control on each page.
+pub fn popup_editor(link: Box<dyn EngineLink>) -> Editor {
+    let controls = popup::Controls::<Box<dyn Binding>> {
+        edit_1: Box::new(TabButton::new()),
+        edit_2: Box::new(TabButton::new()),
+        amount: Box::new(ParamKnob::new(AMOUNT)),
+        first_on: Box::new(ParamToggle::new(FIRST_ON)),
+        time: Box::new(ParamFader::new(TIME)),
+        second_on: Box::new(ParamToggle::new(SECOND_ON)),
+    };
+    let state = EditorState::new(&popup::LAYOUT, &PAGE_PARAMS, controls.into_array(), link);
+    Editor::new(state, Box::new(EmbeddedRaster::new(&popup::FACEPLATE)))
+}
+
 /// Generated from `canvas.svg`: an attack/decay curve between its two
 /// knobs, a canvas control (design/faceplates.md).
 pub mod canvas {
