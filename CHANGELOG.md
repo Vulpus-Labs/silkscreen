@@ -11,6 +11,8 @@ the latest tag, so a breaking change fails until the version is raised.
 
 ## Unreleased
 
+## 0.5.1 (2026-12-08)
+
 ### Changed
 
 - Pages render cropped to their group's region and a 2-unit margin,
