@@ -11,6 +11,10 @@ the latest tag, so a breaking change fails until the version is raised.
 
 ## Unreleased
 
+## 0.4.1 (2026-12-08)
+
+### Fixed
+
 - CLAP: actions reach the engine. The licence gate, which stands
   between the host and every plugin's engine, didn't forward
   `Engine::action`, so a pad's hit stopped there.
