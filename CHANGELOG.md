@@ -11,6 +11,8 @@ the latest tag, so a breaking change fails until the version is raised.
 
 ## Unreleased
 
+## 0.5.0 (2026-12-08)
+
 ### Added
 
 - Pop-up page groups (design/faceplates.md): art declared
@@ -19,7 +21,7 @@ the latest tag, so a breaking change fails until the version is raised.
   `PageGroup` gains `popup`, `PageGroup::popup`, `page_count`, `art`
   and `is_open`; `Layout` gains `popup_at`, `open_popups` and
   `on_popup`. Adding the `popup` field to `PageGroup`, whose fields are
-  public, is a breaking change: the next release is 0.5.0.
+  public, is a breaking change, hence 0.5.0.
 
 ## 0.4.1 (2026-12-08)
 
