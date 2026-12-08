@@ -11,6 +11,8 @@ the latest tag, so a breaking change fails until the version is raised.
 
 ## Unreleased
 
+## 0.4.0 (2026-12-08)
+
 ### Added
 
 - Actions (design/engine-bridge.md, Actions): a binding asks for
