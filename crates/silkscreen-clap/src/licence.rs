@@ -343,6 +343,10 @@ impl<E: Engine> Engine for Gated<E> {
         self.engine.shown(group, page);
     }
 
+    fn action(&mut self, id: u16, value: f32) {
+        self.engine.action(id, value);
+    }
+
     fn patch_load(&mut self) {
         self.engine.patch_load();
     }
@@ -494,6 +498,9 @@ mod gated_tests {
         fn shown(&mut self, _: u16, _: u16) {
             self.0.push("shown");
         }
+        fn action(&mut self, _: u16, _: f32) {
+            self.0.push("action");
+        }
         fn patch_load(&mut self) {
             self.0.push("patch_load");
         }
@@ -524,6 +531,7 @@ mod gated_tests {
         g.values(&mut |_, _| {});
         g.frame(&mut |_| {});
         g.shown(0, 0);
+        g.action(0, 1.0);
         g.patch_load();
         g.scope(&mut |_| {});
         g.reset();
@@ -538,6 +546,7 @@ mod gated_tests {
                 "values",
                 "frame",
                 "shown",
+                "action",
                 "patch_load",
                 "scope",
                 "reset"
