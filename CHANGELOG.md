@@ -11,6 +11,19 @@ the latest tag, so a breaking change fails until the version is raised.
 
 ## Unreleased
 
+### Changed
+
+- Pages render cropped to their group's region and a 2-unit margin,
+  not as the whole faceplate (design/faceplates.md, 0033): a faceplate
+  whose art is a raster no longer embeds it once per page. vxn-3's
+  rendered faceplate, 16 pages, embedded about 78 MB of page rasters.
+
+### Added
+
+- `EmbeddedPngs::cropped`, `crop` and `physical`, for PNGs of part of a
+  faceplate; `PageGroup::MARGIN` and `PageGroup::crop`, the part a page
+  is built with.
+
 ## 0.5.0 (2026-12-08)
 
 ### Added

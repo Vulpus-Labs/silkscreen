@@ -493,10 +493,15 @@ impl Faceplate {
             // Each page's rasters so far, to share the first of any that match.
             let mut rendered: Vec<Vec<Vec<u8>>> = Vec::new();
             let first = usize::from(group.popup);
+            // Each page holds only its region and a margin; the rest is
+            // the base faceplate's.
+            let crop = silkscreen_core::PageGroup::crop(group.region, analysis.size);
+            let held = silkscreen_core::EmbeddedPngs::new(analysis.size, &[]).cropped(crop);
             for (n, svg) in (first..).zip(&group.page_svgs) {
                 let key = base
                     .clone()
                     .with("page")
+                    .with(&format!("crop {:?}", (crop.x, crop.y, crop.w, crop.h)))
                     .source(svg.as_bytes(), self.svg.parent());
                 let tree = std::cell::OnceCell::new();
                 let mut paths = Vec::new();
@@ -505,7 +510,15 @@ impl Faceplate {
                     let path = out_dir.join(format!("{stem}.page.{}.{n}@{scale}x.png", group.name));
                     cache::cached(&path, &key.clone().at(analysis.size, scale), || {
                         let tree = once(&tree, || self.parse(svg))?;
-                        self.render(tree, analysis.size, scale)
+                        // Rendered whole, then cropped: the same pixels
+                        // as the region of a whole render.
+                        let whole = self.render(tree, analysis.size, scale)?;
+                        let r = held.physical(scale);
+                        let rect = resvg::tiny_skia::IntRect::from_xywh(r.x, r.y, r.w, r.h)
+                            .expect("a page's crop is not empty");
+                        Ok(whole
+                            .clone_rect(rect)
+                            .expect("a page's crop is on its faceplate"))
                     })?;
                     bytes.push(std::fs::read(&path).map_err(|e| BuildError::Io {
                         path: path.clone(),
@@ -527,6 +540,7 @@ impl Faceplate {
             page_code.push(codegen::PageGroupCode {
                 name: group.name.clone(),
                 region: group.region,
+                crop,
                 pages,
                 popup: group.popup,
             });

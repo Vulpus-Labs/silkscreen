@@ -66,7 +66,7 @@ The build finds the controls layer with roxmltree, reads each marker's
 bounding box from a usvg parse of the whole document, and renders the rest
 with resvg at each scale. With `stem` the SVG's file stem (so a crate can
 hold several faceplates), it writes `{stem}@{scale}x.png`,
-`{stem}.page.{group}.{n}@{scale}x.png` per page,
+`{stem}.page.{group}.{n}@{scale}x.png` per page (its region only),
 `{stem}.skin.{name}.{i}@{scale}x.png` per skin frame, the code as
 `{stem}.rs`, and in fetch mode a manifest, `{stem}.assets`. Fetch mode is
 on by default in a build script when the crate's `fetch` feature is, with
@@ -283,9 +283,17 @@ controls, picked by tabs.
 - Everything outside pages is the base faceplate, always shown.
 
 The base renders with all page art removed, and each page as the whole
-faceplate with only its own art. Pages that render byte for byte alike
-share one raster. At run time the compositor crops the shown page to the
-region at the current scale, so it lines up exactly with the base.
+faceplate with only its own art, cropped to the group's region and a
+margin of `PageGroup::MARGIN` (2 units), kept on the faceplate
+(`PageGroup::crop`): a page embeds only its own part, which matters when
+the art is a raster (`<image href>`) rather than flat vector shapes.
+The generated `EmbeddedPngs` say so (`.cropped(rect)`), and
+`EmbeddedPngs::physical(scale)` gives where each scale's image lies.
+Pages that render byte for byte alike share one raster. At run time the
+compositor copies the region at the current scale out of the shown
+page's image, so it lines up exactly with the base; a zoom that wasn't
+pre-rendered resamples the crop, and the margin keeps the region's edge
+clear of the crop's.
 Controls on pages carry `.on_page(group, n)` in `CONTROLS`.
 
 - `EditorState::show_page` and `shown_pages` hold each group's page. It is

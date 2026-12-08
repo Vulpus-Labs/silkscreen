@@ -197,8 +197,19 @@ impl Compositor {
                 .intersect(&IRect::frame(self.frame.0, self.frame.1))
                 .expect("a page group's region is on the faceplate");
             let mut crop = Pixmap::new(r.w, r.h).expect("a page group's region is not empty");
-            let full = raster.faceplate(self.scale);
-            copy_rect(full.data(), full.width(), r, crop.data_mut(), r.w, 0, 0);
+            // The raster holds the art's own part of the faceplate.
+            let held = art.physical(self.scale);
+            let from = IRect::new(r.x - held.x, r.y - held.y, r.w, r.h);
+            let art_pixels = raster.faceplate(self.scale);
+            copy_rect(
+                art_pixels.data(),
+                art_pixels.width(),
+                from,
+                crop.data_mut(),
+                r.w,
+                0,
+                0,
+            );
             let stand_in = raster
                 .is_stand_in(self.scale)
                 .then(crate::assets::generation);

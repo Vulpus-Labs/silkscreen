@@ -215,6 +215,27 @@ impl PageGroup {
         }
     }
 
+    /// Logical margin a page's art keeps round its group's region, so a
+    /// zoom resampled from another scale reads real pixels up to the
+    /// region's edge.
+    pub const MARGIN: f32 = 2.0;
+
+    /// The part of a `size` faceplate a page of a group over `region` is
+    /// built with ([`EmbeddedPngs::cropped`](crate::EmbeddedPngs::cropped)):
+    /// the region and [`MARGIN`](Self::MARGIN), on the faceplate.
+    pub fn crop(region: Rect, size: Size) -> Rect {
+        let m = Self::MARGIN;
+        let grown = Rect::new(
+            region.x - m,
+            region.y - m,
+            region.w + 2.0 * m,
+            region.h + 2.0 * m,
+        );
+        grown
+            .intersect(&Rect::new(0.0, 0.0, size.w, size.h))
+            .unwrap_or(region)
+    }
+
     /// How many pages the group has, a pop-up's closed page included.
     pub const fn page_count(&self) -> usize {
         self.pages.len() + self.popup as usize

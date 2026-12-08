@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use tiny_skia::{FilterQuality, Pixmap, PixmapPaint, Transform};
 
-use crate::geom::Size;
+use crate::geom::{IRect, Rect, Size};
 
 /// Supplies the faceplate bitmap at a given effective scale.
 pub trait RasterSource {
@@ -28,6 +28,9 @@ pub trait RasterSource {
 pub struct EmbeddedPngs {
     size: Size,
     pngs: Pngs,
+    /// The part of the faceplate the PNGs hold, if not all of it: a
+    /// page's, its group's region and a margin ([`cropped`](Self::cropped)).
+    crop: Option<Rect>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -64,6 +67,7 @@ impl EmbeddedPngs {
         Self {
             size,
             pngs: Pngs::Embedded(pngs),
+            crop: None,
         }
     }
 
@@ -73,11 +77,49 @@ impl EmbeddedPngs {
         Self {
             size,
             pngs: Pngs::Fetched(urls),
+            crop: None,
+        }
+    }
+
+    /// PNGs of only `crop` (logical) of a `size` faceplate: each image is
+    /// then exactly [`physical(scale)`](Self::physical) pixels. Pages are
+    /// built so ([design/faceplates.md]).
+    ///
+    /// [design/faceplates.md]: https://github.com/Vulpus-Labs/silkscreen/blob/main/design/faceplates.md
+    #[must_use]
+    pub const fn cropped(self, crop: Rect) -> Self {
+        Self {
+            size: self.size,
+            pngs: self.pngs,
+            crop: Some(crop),
         }
     }
 
     pub fn size(&self) -> Size {
         self.size
+    }
+
+    /// The logical part of the faceplate the PNGs hold, if not all of it.
+    pub fn crop(&self) -> Option<Rect> {
+        self.crop
+    }
+
+    /// Where the image for `scale` lies on the faceplate, in physical
+    /// pixels: the whole frame, or the crop rounded outward and kept on
+    /// the frame.
+    ///
+    /// # Panics
+    /// If the crop is off the faceplate.
+    pub fn physical(&self, scale: f32) -> IRect {
+        let (w, h) = self.size.to_physical(scale);
+        let frame = IRect::frame(w, h);
+        match self.crop {
+            None => frame,
+            Some(crop) => crop
+                .to_physical(scale)
+                .intersect(&frame)
+                .expect("a raster's crop is on its faceplate"),
+        }
     }
 
     /// The scales, in the order given.
@@ -182,7 +224,8 @@ impl EmbeddedRaster {
 
     /// The bitmap for `scale`, and whether it is a stand-in.
     fn produce(&self, scale: f32) -> (Pixmap, bool) {
-        let (w, h) = self.pngs.size.to_physical(scale);
+        let target = self.pngs.physical(scale);
+        let (w, h) = (target.w, target.h);
         let sources = self.pngs.sources();
         let ideal = best_for(sources.iter().map(|(s, src)| (*s, src)), scale);
         let mut stand_in = false;
@@ -207,7 +250,8 @@ impl EmbeddedRaster {
         let decoded = Pixmap::decode_png(bytes.as_ref()).unwrap_or_else(|e| {
             panic!("faceplate PNG for scale {src_scale} ({origin}) is corrupt: {e}")
         });
-        if decoded.width() == w && decoded.height() == h {
+        let source = self.pngs.physical(src_scale);
+        if decoded.width() == w && decoded.height() == h && source == target {
             return (decoded, stand_in);
         }
         let mut out = Pixmap::new(w, h).expect("faceplate has non-zero size");
@@ -216,10 +260,20 @@ impl EmbeddedRaster {
             blend_mode: tiny_skia::BlendMode::Source,
             ..PixmapPaint::default()
         };
-        let transform = Transform::from_scale(
-            w as f32 / decoded.width() as f32,
-            h as f32 / decoded.height() as f32,
-        );
+        let transform = if self.pngs.crop.is_some() {
+            // From the source's pixels on the faceplate to the target's,
+            // by the ratio of the scales: the crops round apart. The
+            // crop's margin keeps the region's edge clear of its own.
+            let k = scale / src_scale;
+            Transform::from_translate(-target.x as f32, -target.y as f32)
+                .pre_scale(k, k)
+                .pre_translate(source.x as f32, source.y as f32)
+        } else {
+            Transform::from_scale(
+                w as f32 / decoded.width() as f32,
+                h as f32 / decoded.height() as f32,
+            )
+        };
         out.draw_pixmap(0, 0, decoded.as_ref(), &paint, transform, None);
         (out, stand_in)
     }
@@ -635,5 +689,85 @@ mod tests {
         // A frame one widget decoded is the other's too.
         let drawn = a.borrow_mut().frame(0, 1.0).data().as_ptr();
         assert_eq!(b.borrow_mut().frame(0, 1.0).data().as_ptr(), drawn);
+    }
+
+    /// A faceplate of noise at `scale`, its `crop` cut out if given,
+    /// as leaked PNG bytes.
+    fn noise(size: Size, scale: f32, crop: Option<Rect>) -> &'static [u8] {
+        let (width, height) = size.to_physical(scale);
+        let mut pixmap = Pixmap::new(width, height).unwrap();
+        // The same noise at any scale: a pixel's colour from its
+        // logical position.
+        for row in 0..height {
+            for col in 0..width {
+                let (lx, ly) = ((col as f32 / scale) as u32, (row as f32 / scale) as u32);
+                let hash = lx.wrapping_mul(2_654_435_761) ^ ly.wrapping_mul(40_503);
+                let [red, green, blue, _] = hash.to_le_bytes();
+                let at = ((row * width + col) * 4) as usize;
+                pixmap.data_mut()[at..at + 4].copy_from_slice(&[red, green, blue, 255]);
+            }
+        }
+        let pixmap = match crop {
+            Some(part) => {
+                let held = part
+                    .to_physical(scale)
+                    .intersect(&IRect::frame(width, height))
+                    .unwrap();
+                pixmap
+                    .clone_rect(
+                        tiny_skia::IntRect::from_xywh(held.x, held.y, held.w, held.h).unwrap(),
+                    )
+                    .unwrap()
+            }
+            None => pixmap,
+        };
+        Box::leak(pixmap.encode_png().unwrap().into_boxed_slice())
+    }
+
+    #[test]
+    fn a_cropped_raster_resamples_as_the_whole_one_does() {
+        let size = Size::new(200.0, 100.0);
+        let region = Rect::new(10.0, 30.0, 100.0, 60.0);
+        let crop = crate::PageGroup::crop(region, size);
+        let at = |crop: Option<Rect>| -> &'static [(f32, &'static [u8])] {
+            Box::leak(Box::new([
+                (1.0, noise(size, 1.0, crop)),
+                (2.0, noise(size, 2.0, crop)),
+            ]))
+        };
+        let whole = Box::leak(Box::new(EmbeddedPngs::new(size, at(None))));
+        let cropped = Box::leak(Box::new(
+            EmbeddedPngs::new(size, at(Some(crop))).cropped(crop),
+        ));
+        // Pre-rendered, and resampled from 2× (1.5, 1.3) or 1× (0.8).
+        for scale in [1.0f32, 2.0, 1.5, 1.3, 0.8] {
+            let held = cropped.physical(scale);
+            let r = region.to_physical(scale);
+            let mut a = EmbeddedRaster::new(whole);
+            let mut b = EmbeddedRaster::new(cropped);
+            let (a, b) = (a.faceplate(scale), b.faceplate(scale));
+            assert_eq!((b.width(), b.height()), (held.w, held.h), "at {scale}x");
+            let mut worst = 0u8;
+            for y in r.y..r.bottom() {
+                for x in r.x..r.right() {
+                    let pa = a.pixel(x as u32, y as u32).unwrap();
+                    let pb = b.pixel((x - held.x) as u32, (y - held.y) as u32).unwrap();
+                    for (ca, cb) in [
+                        (pa.red(), pb.red()),
+                        (pa.green(), pb.green()),
+                        (pa.blue(), pb.blue()),
+                    ] {
+                        worst = worst.max(ca.abs_diff(cb));
+                    }
+                }
+            }
+            // Pre-rendered, exact; resampled, the same up to rounding.
+            let pre_rendered = scale == 1.0 || scale == 2.0;
+            let allowed = u8::from(!pre_rendered);
+            assert!(
+                worst <= allowed,
+                "at {scale}x the region differs by {worst}"
+            );
+        }
     }
 }

@@ -38,6 +38,9 @@ pub(crate) struct Input<'a> {
 pub(crate) struct PageGroupCode {
     pub name: String,
     pub region: silkscreen_core::Rect,
+    /// The part of the faceplate each page's PNGs hold
+    /// (`PageGroup::crop`).
+    pub crop: silkscreen_core::Rect,
     pub pages: Vec<Vec<(f32, PngRef)>>,
     /// A pop-up group: `pages` from page 1.
     pub popup: bool,
@@ -311,7 +314,12 @@ pub(crate) fn generate(input: &Input) -> String {
                 for (scale, png) in page {
                     let _ = writeln!(s, "            ({scale:?}, {}),", page_png(png));
                 }
-                let _ = writeln!(s, "        ]),");
+                let c = g.crop;
+                let _ = writeln!(
+                    s,
+                    "        ]).cropped({core}::Rect::new({:?}, {:?}, {:?}, {:?})),",
+                    c.x, c.y, c.w, c.h
+                );
             }
             let _ = writeln!(s, "    ]),");
         }

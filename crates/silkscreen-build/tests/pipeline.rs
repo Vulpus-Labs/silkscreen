@@ -853,3 +853,69 @@ fn pages_that_render_alike_share_one_raster() {
     assert_eq!(code.matches("shared.page.a.1@1x.png").count(), 0, "{code}");
     assert_eq!(code.matches("shared.page.a.2@1x.png").count(), 1, "{code}");
 }
+
+/// A raster under two pages (0033): each page's PNG holds only its
+/// group's region and margin, and those pixels are a whole render's.
+#[test]
+fn pages_render_cropped_to_their_region() {
+    let dir = out_dir("cropped_pages");
+    // Noise, which PNG can't flatten: what a rendered plate is.
+    let mut noise = Pixmap::new(200, 100).unwrap();
+    let mut seed = 1u32;
+    for p in noise.pixels_mut() {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        let [r, g, b, _] = seed.to_le_bytes();
+        *p = resvg::tiny_skia::ColorU8::from_rgba(r, g, b, 255).premultiply();
+    }
+    noise.save_png(dir.join("noise.png")).unwrap();
+    let text = paged(
+        &format!(
+            r#"<image href="noise.png" x="0" y="0" width="200" height="100"/>
+      {TWO_PAGES}"#
+        ),
+        r##"<rect id="tab.fx.0" x="10" y="5" width="40" height="20" fill="#f0f"/>
+        <rect id="tab.fx.1" x="60" y="5" width="40" height="20" fill="#f0f"/>"##,
+    );
+    let path = write_svg(&dir, "noisy.svg", &text);
+    let generated = Faceplate::new(&path)
+        .scales(&[1.0, 1.5, 2.0])
+        .out_dir(&dir)
+        .generate()
+        .unwrap();
+    // The region, 10,30 100×60, and its 2-unit margin.
+    let crop = silkscreen_core::PageGroup::crop(
+        Rect::new(10.0, 30.0, 100.0, 60.0),
+        Size::new(200.0, 100.0),
+    );
+    assert_eq!(crop, Rect::new(8.0, 28.0, 104.0, 64.0));
+    for scale in [1.0f32, 1.5, 2.0] {
+        let whole = generated
+            .pngs
+            .iter()
+            .find(|(s, _)| *s == scale)
+            .map(|(_, p)| Pixmap::load_png(p).unwrap())
+            .unwrap();
+        let r = crop.to_physical(scale);
+        for n in 0..2 {
+            let page =
+                Pixmap::load_png(dir.join(format!("noisy.page.fx.{n}@{scale}x.png"))).unwrap();
+            assert_eq!(
+                (page.width(), page.height()),
+                (r.w, r.h),
+                "page {n} at {scale}x"
+            );
+            // Outside the page's art, it is the base faceplate's pixels.
+            let corner = |p: &Pixmap, x: i32, y: i32| p.pixel(x as u32, y as u32).unwrap();
+            assert_eq!(
+                corner(&page, 0, 0),
+                corner(&whole, r.x, r.y),
+                "page {n} at {scale}x"
+            );
+        }
+    }
+    let code = std::fs::read_to_string(&generated.code).unwrap();
+    assert!(
+        code.contains(".cropped(::silkscreen::core::Rect::new(8.0, 28.0, 104.0, 64.0))"),
+        "{code}"
+    );
+}
