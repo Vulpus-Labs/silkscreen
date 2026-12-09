@@ -11,6 +11,13 @@ the latest tag, so a breaking change fails until the version is raised.
 
 ## Unreleased
 
+### Added
+
+- Extra stereo output ports (design/hosts.md, 0027). A plugin names them in
+  `SilkscreenPlugin::OUTPUT_PORTS`; there are none by default. The engine
+  is handed their channels after the main pair's, zeroed before each
+  block, whether or not the host connects them.
+
 ## 0.5.1 (2026-12-08)
 
 ### Changed

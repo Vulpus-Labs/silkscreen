@@ -84,8 +84,20 @@ block, so its smoothers start at those values rather than gliding to them.
 The shell registers audio-ports, params, gui, state, note-ports, latency and
 timer.
 
-- **Audio ports.** One stereo output, and with `AUDIO_INPUT` one stereo
-  input, paired in place.
+- **Audio ports.** One stereo output, `main`, flagged main, and with
+  `AUDIO_INPUT` one stereo input, paired in place. A plugin whose parts are
+  mixed elsewhere (a drum machine's port per drum) names extra stereo
+  outputs in `OUTPUT_PORTS`, at most `MAX_OUTPUT_PORTS`. They are reported
+  after `main`, with ids 1 onward, never in place. The engine is handed
+  their channels after the main pair's, two each, zeroed before every
+  block. If the host leaves a port out, its two channels are scratch
+  buffers allocated at activation. The engine always gets the same
+  channel count, and `process` never allocates. Only the main pair
+  reaches the editor's scope and meters. The VST3 build gets the ports
+  through the wrapper as further output buses, in order and by name, all
+  active by default. clap-wrapper (v0.18) types every output bus `kMain`
+  and has no setting to make one `kAux`; Steinberg's validator passes
+  them so.
 - **Params**, from the `ParamSpec` table. Every spec needs an explicit,
   unique `.id(n)`. The shell refuses to create a plugin otherwise, and the
   error names the parameter. Stable CLAP ids map to dense `ParamIndex`

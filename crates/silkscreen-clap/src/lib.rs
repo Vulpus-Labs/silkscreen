@@ -82,6 +82,13 @@ pub trait SilkscreenPlugin: 'static {
     /// Whether the plugin takes a stereo audio input (effects) or not
     /// (instruments).
     const AUDIO_INPUT: bool;
+    /// Stereo output ports beside `main`, by name, for an instrument
+    /// whose parts are mixed elsewhere (a drum machine's port per drum;
+    /// design/hosts.md). The engine sees their channels after the main
+    /// pair's, two each, zeroed before each block; a port the host leaves
+    /// unconnected gets scratch channels, so the count never changes. At
+    /// most [`MAX_OUTPUT_PORTS`]. None by default.
+    const OUTPUT_PORTS: &'static [&'static str] = &[];
     /// Whether the plugin takes notes (CLAP note events and MIDI) on one
     /// note input port. They reach [`Engine::note`].
     const NOTE_INPUT: bool = false;
@@ -283,22 +290,45 @@ impl<P: SilkscreenPlugin> MainThread<'_, P> {
     }
 }
 
+/// The most extra output ports a plugin may declare
+/// ([`SilkscreenPlugin::OUTPUT_PORTS`]).
+pub const MAX_OUTPUT_PORTS: usize = 31;
+
 impl<P: SilkscreenPlugin> PluginAudioPortsImpl for MainThread<'_, P> {
     fn count(&mut self, is_input: bool) -> u32 {
-        u32::from(!is_input || P::AUDIO_INPUT)
+        if is_input {
+            u32::from(P::AUDIO_INPUT)
+        } else {
+            1 + P::OUTPUT_PORTS.len() as u32
+        }
     }
 
     fn get(&mut self, index: u32, is_input: bool, writer: &mut AudioPortInfoWriter) {
-        if index != 0 || (is_input && !P::AUDIO_INPUT) {
+        if is_input && (index != 0 || !P::AUDIO_INPUT) {
             return;
         }
+        if index == 0 {
+            writer.set(&AudioPortInfo {
+                id: ClapId::new(0),
+                name: b"main",
+                channel_count: 2,
+                flags: AudioPortFlags::IS_MAIN,
+                port_type: Some(AudioPortType::STEREO),
+                in_place_pair: P::AUDIO_INPUT.then(|| ClapId::new(0)),
+            });
+            return;
+        }
+        // The extra outputs (design/hosts.md): stereo, never in place.
+        let Some(name) = P::OUTPUT_PORTS.get(index as usize - 1) else {
+            return;
+        };
         writer.set(&AudioPortInfo {
-            id: ClapId::new(0),
-            name: b"main",
+            id: ClapId::new(index),
+            name: name.as_bytes(),
             channel_count: 2,
-            flags: AudioPortFlags::IS_MAIN,
+            flags: AudioPortFlags::empty(),
             port_type: Some(AudioPortType::STEREO),
-            in_place_pair: P::AUDIO_INPUT.then(|| ClapId::new(0)),
+            in_place_pair: None,
         });
     }
 }

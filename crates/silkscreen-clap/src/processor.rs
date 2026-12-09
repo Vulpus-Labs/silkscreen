@@ -8,13 +8,21 @@ use silkscreen::bridge::{DenormalGuard, Engine, EngineEvent, EngineSide};
 
 use crate::licence::Gated;
 use crate::link::Link;
-use crate::{MainThread, Shared, SilkscreenPlugin, notes, params, transport};
+use crate::{MAX_OUTPUT_PORTS, MainThread, Shared, SilkscreenPlugin, notes, params, transport};
+
+/// The most channels an engine is handed: the main pair and two for each
+/// extra output port.
+const MAX_CHANNELS: usize = 2 + 2 * MAX_OUTPUT_PORTS;
 
 pub struct Processor<'a, P: SilkscreenPlugin> {
     /// The plugin's engine, behind the soft lock if it is licensed.
     engine: Gated<P::Engine>,
     link: Option<Link>,
     shared: &'a Shared<P>,
+    /// Channels for the outputs the host leaves out, when the plugin has
+    /// extra ports: `max_frames` samples each, enough for all of them.
+    scratch: Vec<f32>,
+    max_frames: usize,
 }
 
 impl<P: SilkscreenPlugin> Processor<'_, P> {
@@ -58,6 +66,56 @@ impl<P: SilkscreenPlugin> Processor<'_, P> {
     }
 }
 
+/// After the main pair's `n` channels in `slots`: the main pair made up to
+/// two, then each of `ports` extra ports' two channels from `pairs`,
+/// zeroed, `len` samples each. A channel the host leaves out is one of
+/// `spare` (design/hosts.md). The count of channels gathered.
+fn extra_channels<'s>(
+    slots: &mut [&'s mut [f32]],
+    mut n: usize,
+    ports: usize,
+    pairs: &mut clack_plugin::process::audio::PortPairsIter<'s>,
+    spare: std::slice::ChunksExactMut<'s, f32>,
+    len: usize,
+) -> usize {
+    let mut spare = spare.map(|c| {
+        let c = &mut c[..len];
+        c.fill(0.0);
+        c
+    });
+    for slot in &mut slots[n..2] {
+        *slot = spare.next().unwrap_or(&mut []);
+    }
+    n = 2;
+    for _ in 0..ports {
+        let mut got = 0;
+        if let Some(mut port) = pairs.next()
+            && let Ok(channels) = port.channels()
+            && let Some(channels) = channels.into_f32()
+        {
+            for channel in channels {
+                if got == 2 {
+                    break;
+                }
+                let o = match channel {
+                    ChannelPair::OutputOnly(o)
+                    | ChannelPair::InPlace(o)
+                    | ChannelPair::InputOutput(_, o) => o,
+                    ChannelPair::InputOnly(_) => continue,
+                };
+                o.fill(0.0);
+                slots[n + got] = o;
+                got += 1;
+            }
+        }
+        for slot in &mut slots[n + got..n + 2] {
+            *slot = spare.next().unwrap_or(&mut []);
+        }
+        n += 2;
+    }
+    n
+}
+
 /// A batch's sample range, clamped to the block.
 fn batch_range((start, end): (Bound<usize>, Bound<usize>), frames: usize) -> (usize, usize) {
     let s = match start {
@@ -82,6 +140,12 @@ impl<'a, P: SilkscreenPlugin> PluginAudioProcessor<'a, Shared<P>, MainThread<'a,
         shared: &'a Shared<P>,
         config: PluginAudioConfiguration,
     ) -> Result<Self, PluginError> {
+        const {
+            assert!(
+                P::OUTPUT_PORTS.len() <= MAX_OUTPUT_PORTS,
+                "too many OUTPUT_PORTS: at most MAX_OUTPUT_PORTS"
+            );
+        }
         let link = main_thread
             .link
             .take()
@@ -97,10 +161,19 @@ impl<'a, P: SilkscreenPlugin> PluginAudioProcessor<'a, Shared<P>, MainThread<'a,
         // whatever the constructor chose.
         link.end.seed_engine(&mut engine);
         link.replay_shown(|group, page| engine.shown(group, page));
+        // Allocated here, so `process` needn't (design/hosts.md).
+        let max_frames = config.max_frames_count as usize;
+        let scratch = if P::OUTPUT_PORTS.is_empty() {
+            Vec::new()
+        } else {
+            vec![0.0; MAX_CHANNELS.min(2 + 2 * P::OUTPUT_PORTS.len()) * max_frames]
+        };
         Ok(Self {
             engine,
             link: Some(link),
             shared,
+            scratch,
+            max_frames,
         })
     }
 
@@ -130,7 +203,9 @@ impl<'a, P: SilkscreenPlugin> PluginAudioProcessor<'a, Shared<P>, MainThread<'a,
                 .store(transport.playing, Ordering::Relaxed);
         }
 
-        let Some(mut pair) = audio.port_pair(0) else {
+        let block = audio.frames_count() as usize;
+        let mut pairs = audio.port_pairs();
+        let Some(mut pair) = pairs.next() else {
             for event in events.input {
                 self.host_event(event);
             }
@@ -143,10 +218,10 @@ impl<'a, P: SilkscreenPlugin> PluginAudioProcessor<'a, Shared<P>, MainThread<'a,
 
         // Gather up to two output channels, pre-filled with the input (or
         // silence), without allocating.
-        let mut slots: [&mut [f32]; 2] = [&mut [], &mut []];
+        let mut slots: [&mut [f32]; MAX_CHANNELS] = std::array::from_fn(|_| &mut [][..]);
         let mut n = 0;
         for channel in channels.iter_mut() {
-            if n == slots.len() {
+            if n == 2 {
                 break;
             }
             let out: &mut [f32] = match channel {
@@ -164,6 +239,23 @@ impl<'a, P: SilkscreenPlugin> PluginAudioProcessor<'a, Shared<P>, MainThread<'a,
             slots[n] = out;
             n += 1;
         }
+        // The main pair's channels are what the editor's scope and meters
+        // see.
+        let main = n;
+        // The extra ports' channels after the main pair's, two each, zeroed;
+        // one the host leaves out is a scratch channel (design/hosts.md).
+        let mut scratch = std::mem::take(&mut self.scratch);
+        if !P::OUTPUT_PORTS.is_empty() {
+            let len = block.min(self.max_frames);
+            n = extra_channels(
+                &mut slots,
+                n,
+                P::OUTPUT_PORTS.len(),
+                &mut pairs,
+                scratch.chunks_exact_mut(self.max_frames.max(1)),
+                len,
+            );
+        }
         let frames = slots[..n].iter().map(|c| c.len()).min().unwrap_or(0);
 
         // Sample-accurate: run the engine up to each event time, then apply
@@ -174,7 +266,7 @@ impl<'a, P: SilkscreenPlugin> PluginAudioProcessor<'a, Shared<P>, MainThread<'a,
             }
             let (start, end) = batch_range(batch.sample_bounds(), frames);
             if start < end {
-                let mut sub: [&mut [f32]; 2] = [&mut [], &mut []];
+                let mut sub: [&mut [f32]; MAX_CHANNELS] = std::array::from_fn(|_| &mut [][..]);
                 for (dst, src) in sub.iter_mut().zip(slots[..n].iter_mut()) {
                     *dst = &mut src[start..end];
                 }
@@ -185,8 +277,9 @@ impl<'a, P: SilkscreenPlugin> PluginAudioProcessor<'a, Shared<P>, MainThread<'a,
         if let Some(link) = self.link.as_mut() {
             link.end
                 .telemetry()
-                .write_block(&mut self.engine, &slots[..n]);
+                .write_block(&mut self.engine, &slots[..main]);
         }
+        self.scratch = scratch;
 
         Ok(if P::AUDIO_INPUT {
             ProcessStatus::ContinueIfNotQuiet
