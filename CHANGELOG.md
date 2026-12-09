@@ -11,6 +11,8 @@ the latest tag, so a breaking change fails until the version is raised.
 
 ## Unreleased
 
+## 0.5.2 (2026-12-09)
+
 ### Added
 
 - Extra stereo output ports (design/hosts.md, 0027). A plugin names them in
