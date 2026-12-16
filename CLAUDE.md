@@ -5,6 +5,8 @@
 - `design/` describes how silkscreen works now, one document per area. A
   change that alters how something works updates its document in the same
   change. Code comments cite the document (`design/presets.md`).
+- `adrs/NNNN-slug.md` records why the structure is what it is, one decision
+  to a file. A change that departs from one amends it in the same change.
 - Work is tracked in `tickets/` and `epics/` (see `tickets/README.md`).
   When a ticket's acceptance criteria are met, tick them, add a
   `## Close-out (YYYY-MM-DD)` section and `git mv` it to `tickets/closed/`.
