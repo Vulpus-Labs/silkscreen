@@ -36,6 +36,7 @@ objc2.workspace = true
 bundle = "SilkscreenTone"
 id = "com.example.silkscreen.tone"
 name = "silkscreen Tone"
+au = { manufacturer = "silkscreen", manufacturer-code = "Slks", subtype-code = "tone", type = "aumu" }
 
 [lints]
 workspace = true

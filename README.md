@@ -71,7 +71,10 @@ the tool fetches at build time: free-audio's
 [VST3 SDK](https://github.com/steinbergmedia/vst3sdk) 3.8.0 (MIT, from
 Steinberg Media Technologies) and the
 [CLAP headers](https://github.com/free-audio/clap) (MIT). A plugin that
-ships one should carry their notices. VST is a registered trademark of
+ships one should carry their notices. An Audio Unit built with `--au`
+contains clap-wrapper, the CLAP headers and Apple's
+[AudioUnitSDK](https://github.com/apple/AudioUnitSDK) 1.1.0 (Apache-2.0),
+and should carry theirs. VST is a registered trademark of
 Steinberg Media Technologies GmbH.
 
 Unless you explicitly state otherwise, any contribution intentionally

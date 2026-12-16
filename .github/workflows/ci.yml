@@ -119,3 +119,15 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Bundle and validate
         run: cargo silkscreen bundle gain-plugin --vst3 --validate
+
+  # `cargo silkscreen bundle --au`: an Audio Unit, installed on the runner
+  # so Apple's auval can find it (design/building-and-shipping.md).
+  au:
+    name: Audio Unit
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Bundle, install and validate
+        run: cargo silkscreen bundle gain-plugin --au --install --validate

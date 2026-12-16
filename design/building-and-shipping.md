@@ -2,7 +2,7 @@
 
 Plugins are ordinary cargo packages. One tool, `silkscreen-tool`, does the
 steps cargo alone doesn't: wrapping a `cdylib` as a CLAP bundle (and a
-VST3, through free-audio's clap-wrapper), signing
+VST3 and an Audio Unit, through free-audio's clap-wrapper), signing
 and notarizing it on macOS, building and serving a web page from two wasm
 modules, and publishing that page to a static site. It works in any
 workspace and reads what to build from each package's own `Cargo.toml`.
@@ -15,7 +15,7 @@ once it is installed cargo runs it as a subcommand:
 ```sh
 cargo install --locked --git <silkscreen repository> silkscreen-tool
 
-cargo silkscreen bundle <package> [--debug] [--universal | --target <triple>] [--vst3 [--validate]] [--sign] [--notarize] [--install]
+cargo silkscreen bundle <package> [--debug] [--universal | --target <triple>] [--vst3] [--au] [--validate] [--sign] [--notarize] [--install]
 cargo silkscreen web <package> [--debug] [--serve] [--port <n>]
 cargo silkscreen deploy-web <package> [--site <checkout>]
 ```
@@ -47,6 +47,14 @@ crate-type = ["cdylib", "rlib"]
 bundle = "MyGain"            # the bundle's file name (MyGain.clap) and executable name
 id = "com.example.my-gain"   # the macOS bundle id: the plugin's SilkscreenPlugin::ID
 name = "My Gain"             # the display name: the plugin's SilkscreenPlugin::NAME
+
+# Only for --au: the plugin's identity as an Audio Unit.
+[package.metadata.silkscreen.clap.au]
+manufacturer = "My Company"  # the name hosts list the plugin under
+manufacturer-code = "MyCo"   # four letters or digits, at least one upper case
+subtype-code = "gain"        # four letters or digits, different for each plugin
+type = "aufx"                # aumu (an instrument, the default), aufx (an effect),
+                             # aumf (an effect that takes MIDI) or aumi (a MIDI effect)
 ```
 
 A web package (the wasm-bindgen editor crate) declares its engine and page:
@@ -60,6 +68,10 @@ engine = "my-gain-web-engine"   # the engine package, a C-ABI cdylib in the same
 page = "web"                    # the page's folder, relative to this Cargo.toml
 site = { title = "My Gain", subpath = "products/my-gain/web" }   # optional, for deploy-web
 ```
+
+Hosts save projects under an Audio Unit's type and two codes, so none of
+the three may change once the plugin is released. Apple reserves
+manufacturer codes without an upper-case letter.
 
 All values are non-empty strings. `site` needs both `title` and `subpath`.
 Slashes at either end of `subpath` are dropped. The bundle's version comes
@@ -141,6 +153,33 @@ configures its editor host with the validator, which needs GTK 3 and
 gtkmm 3 (`libgtk-3-dev libgtkmm-3.0-dev`). On a Mac with only the
 Command Line Tools, the SDK's CMake is told an Xcode version, which it
 otherwise insists on.
+
+### Audio Units
+
+`--au` (macOS only) also builds `<target>/bundled/<bundle>.component`, an
+AUv2 for hosts such as Logic Pro and GarageBand, which load no other
+format. It is built as the VST3 is, from the same static library and the
+same clap-wrapper checkout, and is self-contained too. It needs the
+`au` table in the package's metadata. clap-wrapper fetches Apple's
+AudioUnitSDK 1.1.0 (Apache-2.0). The CMake build is kept under
+`<target>/silkscreen-au/`.
+
+The component's bundle id is the CLAP id with `.au` appended. Hosts show
+it as the manufacturer's name and the plugin's, which the tool writes into
+the `Info.plist` after the build. clap-wrapper's own build runs a helper
+that writes the rest of that file and the entry points. The helper never
+loads the plugin, so the generated project links it with an empty
+`clap_entry`.
+
+`--universal`, `--sign` and `--notarize` work as they do for the other
+formats, and `--install` copies the component to
+`~/Library/Audio/Plug-Ins/Components`. `--validate` runs Apple's
+`auval -v` on it, for the architecture of the Mac it runs on. `auval`
+finds only installed components, so with `--au`, `--validate` needs
+`--install`.
+
+An effect of type `aufx` passes with a warning that it implements MIDI
+input, as every component clap-wrapper builds does.
 
 ### Portable builds
 

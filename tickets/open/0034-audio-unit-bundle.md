@@ -18,11 +18,11 @@ A spike on 2026-12-16 built vxn-3 this way by hand, for arm64. It passed
 
 ## Acceptance criteria
 
-- [ ] `cargo silkscreen bundle <package> --au` builds
+- [x] `cargo silkscreen bundle <package> --au` builds
       `<target>/bundled/<bundle>.component` beside the `.clap`, alone or
       with `--vst3`. On other platforms it fails, saying that Audio
       Units are macOS only.
-- [ ] `[package.metadata.silkscreen.clap]` takes the manufacturer's name
+- [x] `[package.metadata.silkscreen.clap]` takes the manufacturer's name
       and code, the subtype code and the type (`aumu` by default).
       `--au` without a required one, or with a code that isn't four
       ASCII characters, fails before building and names the key. So does
@@ -31,13 +31,13 @@ A spike on 2026-12-16 built vxn-3 this way by hand, for arm64. It passed
 - [ ] `--universal`, `--sign`, `--notarize` and `--install` apply to the
       `.component` as they do to the `.vst3`. It installs to
       `~/Library/Audio/Plug-Ins/Components`.
-- [ ] `--validate` with `--au` runs `auval -v <type> <subtype>
+- [x] `--validate` with `--au` runs `auval -v <type> <subtype>
       <manufacturer>` and fails if it does. `auval` finds only installed
       components, so this needs `--install`, and the error without it
       says so.
 - [ ] CI bundles, installs and validates `gain-plugin` as an Audio Unit
       on macOS.
-- [ ] `design/building-and-shipping.md` and `design/hosts.md` describe
+- [x] `design/building-and-shipping.md` and `design/hosts.md` describe
       the Audio Unit build, including that the codes must not change once
       a plugin is public. `CHANGELOG.md` has an entry, and the README's
       licence notes cover Apple's AudioUnitSDK.
@@ -90,3 +90,22 @@ target_link_libraries(plugin_au-build-helper PRIVATE "-framework AppKit")
 - **Not tried in the spike:** a universal build, Developer ID signing,
   notarization, resizing the editor, its mouse and keyboard input, or any
   DAW. vxn-3's 0076 covers the checks in hosts.
+
+## Progress (2026-12-16)
+
+- The tool's new `au` module, and `wrapper`, which holds what it shares
+  with `vst3`. The identity is an `au` table inside
+  `[package.metadata.silkscreen.clap]`. Codes must be four ASCII letters
+  or digits, stricter than the criterion, so that they are safe in the
+  `Info.plist` and the generated CMake.
+- The tool writes the manufacturer's and plugin's names into the finished
+  `Info.plist`: the wrapper would show the bundle's file name, and doesn't
+  escape what it writes.
+- On an arm64 Mac: `gain-plugin` (`aufx`, universal) and `tone-plugin`
+  (`aumu`) pass `auval`, and `tone-plugin`'s VST3 still passes Steinberg's
+  validator (47 of 47). `auval` warns that an `aufx` implements MIDI
+  input; the wrapper's components all do.
+- `--sign` checked with an ad-hoc identity only.
+- `Clap` is a public struct, so its new `au` field is a breaking change:
+  every crate is now at 0.6.0.
+- To do: the CI run, and signing with a Developer ID and `--notarize`.

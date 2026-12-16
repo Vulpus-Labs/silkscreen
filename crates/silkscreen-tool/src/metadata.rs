@@ -37,6 +37,27 @@ pub struct Clap {
     pub id: String,
     /// The display name: the plugin's `SilkscreenPlugin::NAME`.
     pub name: String,
+    /// What `--au` needs beside these.
+    pub au: Option<AudioUnit>,
+}
+
+/// `au` in `[package.metadata.silkscreen.clap]`: the plugin's identity as
+/// an Audio Unit. Hosts save projects under the type and the two codes, so
+/// none of them may change once a plugin is released.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct AudioUnit {
+    /// The manufacturer's name, which hosts list the plugin under.
+    pub manufacturer: String,
+    /// The manufacturer's code: four letters or digits, not all lower
+    /// case (Apple reserves those).
+    pub manufacturer_code: String,
+    /// The plugin's code, its own among the manufacturer's: four letters
+    /// or digits.
+    pub subtype_code: String,
+    /// `aumu` (an instrument, the default), `aufx` (an effect), `aumf` (an
+    /// effect that takes MIDI) or `aumi` (a MIDI effect).
+    pub kind: String,
 }
 
 /// `[package.metadata.silkscreen.web]`: how to build a web page.
@@ -188,6 +209,10 @@ impl Package {
                 bundle: field(&name, s, "clap", "bundle")?,
                 id: field(&name, s, "clap", "id")?,
                 name: field(&name, s, "clap", "name")?,
+                au: match &s["au"] {
+                    Value::Null => None,
+                    au => Some(audio_unit(&name, au)?),
+                },
             })
         })?;
         let web = section(&name, ours, "web", |s| {
@@ -233,6 +258,51 @@ fn section<T>(
     }
 }
 
+/// The kinds of Audio Unit a plugin can be.
+const AU_TYPES: [&str; 4] = ["aumu", "aufx", "aumf", "aumi"];
+
+/// `clap.au`, its codes checked.
+fn audio_unit(package: &str, au: &Value) -> Result<AudioUnit, String> {
+    let wrong = |key: &str, value: &str, must: &str| {
+        format!(
+            "{package}: [package.metadata.silkscreen.clap.au] has `{key}` = {value:?}, which must be {must}"
+        )
+    };
+    let code = |key: &str| {
+        let code = field(package, au, "clap.au", key)?;
+        if code.len() == 4 && code.bytes().all(|b| b.is_ascii_alphanumeric()) {
+            Ok(code)
+        } else {
+            Err(wrong(key, &code, "four ASCII letters or digits"))
+        }
+    };
+    let manufacturer_code = code("manufacturer-code")?;
+    if !manufacturer_code.bytes().any(|b| b.is_ascii_uppercase()) {
+        return Err(wrong(
+            "manufacturer-code",
+            &manufacturer_code,
+            "given at least one upper-case letter: Apple reserves codes without one",
+        ));
+    }
+    let kind = match &au["type"] {
+        Value::Null => "aumu".to_owned(),
+        _ => field(package, au, "clap.au", "type")?,
+    };
+    if !AU_TYPES.contains(&kind.as_str()) {
+        return Err(wrong(
+            "type",
+            &kind,
+            "aumu (an instrument), aufx (an effect), aumf (an effect that takes MIDI) or aumi (a MIDI effect)",
+        ));
+    }
+    Ok(AudioUnit {
+        manufacturer: field(package, au, "clap.au", "manufacturer")?,
+        manufacturer_code,
+        subtype_code: code("subtype-code")?,
+        kind,
+    })
+}
+
 /// A string field, or an error naming the package, the section and the fix.
 fn field(package: &str, section: &Value, path: &str, key: &str) -> Result<String, String> {
     section[key]
@@ -275,7 +345,8 @@ mod tests {
             Some(Clap {
                 bundle: "MyPlugin".into(),
                 id: "com.example.my".into(),
-                name: "My Plugin".into()
+                name: "My Plugin".into(),
+                au: None,
             })
         );
         let w = ws
@@ -298,6 +369,57 @@ mod tests {
                 && e.contains("`id`"),
             "{e}"
         );
+    }
+
+    /// The plugin's Audio Unit identity, or the error, with `au` as its
+    /// table's contents.
+    fn audio_unit_of(au: &str) -> Result<AudioUnit, String> {
+        let plugin = PLUGIN.replace(
+            r#""name":"My Plugin""#,
+            &format!(r#""name":"My Plugin","au":{{{au}}}"#),
+        );
+        Workspace::from_json(&metadata(&plugin)).map(|ws| {
+            let clap = ws.packages[0].clap.clone().unwrap();
+            clap.au.unwrap()
+        })
+    }
+
+    #[test]
+    fn an_audio_unit_is_an_instrument_unless_it_says() {
+        const CODES: &str =
+            r#""manufacturer":"Me","manufacturer-code":"MyCo","subtype-code":"syn1""#;
+        let au = audio_unit_of(CODES).unwrap();
+        assert_eq!(
+            (au.manufacturer.as_str(), au.manufacturer_code.as_str()),
+            ("Me", "MyCo")
+        );
+        assert_eq!(
+            (au.subtype_code.as_str(), au.kind.as_str()),
+            ("syn1", "aumu")
+        );
+        let au = audio_unit_of(&format!(r#"{CODES},"type":"aufx""#)).unwrap();
+        assert_eq!(au.kind, "aufx");
+        let e = audio_unit_of(&format!(r#"{CODES},"type":"synth""#)).unwrap_err();
+        assert!(e.contains("`type`") && e.contains("aumu"), "{e}");
+    }
+
+    #[test]
+    fn a_bad_audio_unit_code_is_named() {
+        for (manufacturer, subtype, key) in [
+            ("MyC", "syn1", "`manufacturer-code`"),
+            ("myco", "syn1", "`manufacturer-code`"),
+            ("MyCo", "synth", "`subtype-code`"),
+            ("MyCo", "s&n1", "`subtype-code`"),
+            ("MyCo", "", "`subtype-code`"),
+        ] {
+            let e = audio_unit_of(&format!(
+                r#""manufacturer":"Me","manufacturer-code":"{manufacturer}","subtype-code":"{subtype}""#
+            ))
+            .unwrap_err();
+            assert!(e.contains(key) && e.contains("my-plugin"), "{e}");
+        }
+        let e = audio_unit_of(r#""manufacturer-code":"MyCo","subtype-code":"syn1""#).unwrap_err();
+        assert!(e.contains("`manufacturer`"), "{e}");
     }
 
     #[test]

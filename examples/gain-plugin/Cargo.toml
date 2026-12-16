@@ -31,6 +31,7 @@ clack-extensions = { workspace = true, features = ["audio-ports", "params", "sta
 bundle = "SilkscreenGain"
 id = "com.example.silkscreen.gain"
 name = "silkscreen Gain"
+au = { manufacturer = "silkscreen", manufacturer-code = "Slks", subtype-code = "gain", type = "aufx" }
 
 [lints]
 workspace = true

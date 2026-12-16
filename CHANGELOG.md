@@ -11,6 +11,19 @@ the latest tag, so a breaking change fails until the version is raised.
 
 ## Unreleased
 
+### Added
+
+- `cargo silkscreen bundle --au` (macOS) builds an Audio Unit (AUv2)
+  beside the `.clap`, from the clap-wrapper release `--vst3` uses
+  (design/building-and-shipping.md, 0034). The plugin's manifest gives
+  its identity in `au`, under `[package.metadata.silkscreen.clap]`. With
+  `--install`, `--validate` runs Apple's `auval` on it.
+
+### Changed
+
+- `silkscreen_tool::Clap` gains the public field `au`, a breaking change,
+  hence 0.6.0. Plugins that don't use `--au` need no change.
+
 ## 0.5.2 (2026-12-09)
 
 ### Added

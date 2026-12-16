@@ -1,4 +1,4 @@
-//! `cargo silkscreen bundle <package> [--debug] [--universal | --target <triple>] [--vst3 [--validate]] [--sign] [--notarize] [--install]`
+//! `cargo silkscreen bundle <package> [--debug] [--universal | --target <triple>] [--vst3] [--au] [--validate] [--sign] [--notarize] [--install]`
 //!
 //! Builds a plugin package's `cdylib` and wraps it as a `.clap` in
 //! `<target>/bundled/`: on macOS a bundle directory
@@ -9,17 +9,19 @@
 //! which load x64 and ARM64EC plugins but not ARM64 ones. `--sign` and
 //! `--notarize` (macOS) sign the bundle with a Developer ID and notarize
 //! it ([`crate::sign`]). `--vst3` also builds `<bundle>.vst3` beside it
-//! from clap-wrapper ([`crate::vst3`]), signed and notarized with it;
-//! `--validate` runs Steinberg's validator on it. `--install` copies the
-//! bundles to the user's CLAP (and VST3) folder; the installed copies are
-//! the signed ones.
+//! from clap-wrapper ([`crate::vst3`]), and `--au` (macOS)
+//! `<bundle>.component`, an Audio Unit ([`crate::au`]), signed and
+//! notarized with it. `--install` copies the bundles to the user's
+//! plugin folders; the installed copies are the signed ones. `--validate`
+//! runs Steinberg's validator on the VST3, and Apple's `auval` on the
+//! installed Audio Unit.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::files::{copy, remove, replace, write};
 use crate::metadata::{Clap, Package, Section, Workspace};
-use crate::{sign, usage, vst3};
+use crate::{au, sign, usage, vst3};
 
 /// The two halves of a universal macOS bundle.
 const MACOS_TARGETS: [&str; 2] = ["aarch64-apple-darwin", "x86_64-apple-darwin"];
@@ -36,6 +38,7 @@ pub fn run(ws: &Workspace, package: &str, flags: &[String]) -> Result<(), String
     let mut signed = false;
     let mut notarized = false;
     let mut vst3 = false;
+    let mut au = false;
     let mut validate = false;
     let mut target = None;
     let mut flags = flags.iter();
@@ -48,13 +51,24 @@ pub fn run(ws: &Workspace, package: &str, flags: &[String]) -> Result<(), String
             "--sign" => signed = true,
             "--notarize" => (signed, notarized) = (true, true),
             "--vst3" => vst3 = true,
+            "--au" => au = true,
             "--validate" => validate = true,
             _ => return Err(usage()),
         }
     }
-    if validate && !vst3 {
-        return Err("--validate checks the VST3; add --vst3".into());
+    if validate && !vst3 && !au {
+        return Err("--validate checks the VST3 and the Audio Unit; add --vst3 or --au".into());
     }
+    if au && !cfg!(target_os = "macos") {
+        return Err("--au builds an Audio Unit, which only macOS has; run it on macOS".into());
+    }
+    if au && validate && !install {
+        return Err(
+            "--validate with --au runs auval, which finds only installed Audio Units; add --install"
+                .into(),
+        );
+    }
+    let audio_unit = au.then(|| au::identity(p, clap)).transpose()?;
     if universal && target.is_some() {
         return Err("--universal picks its own targets; drop --target".into());
     }
@@ -70,12 +84,12 @@ pub fn run(ws: &Workspace, package: &str, flags: &[String]) -> Result<(), String
     let path = bundle(ws, p, clap, debug, universal, target)?;
     println!("bundled {}", path.display());
     let mut bundles = vec![(path, install_dir as fn() -> Result<PathBuf, String>)];
+    let targets: Vec<&str> = if universal {
+        MACOS_TARGETS.to_vec()
+    } else {
+        target.into_iter().collect()
+    };
     if vst3 {
-        let targets: Vec<&str> = if universal {
-            MACOS_TARGETS.to_vec()
-        } else {
-            target.into_iter().collect()
-        };
         let path = vst3::bundle(ws, p, clap, debug, &targets)?;
         println!("bundled {}", path.display());
         if validate {
@@ -83,6 +97,11 @@ pub fn run(ws: &Workspace, package: &str, flags: &[String]) -> Result<(), String
             println!("validated {}", path.display());
         }
         bundles.push((path, vst3::install_dir));
+    }
+    if let Some(id) = audio_unit {
+        let path = au::bundle(ws, p, clap, id, debug, &targets)?;
+        println!("bundled {}", path.display());
+        bundles.push((path, au::install_dir));
     }
     for (path, folder) in &bundles {
         if let Some(identity) = &identity {
@@ -98,6 +117,10 @@ pub fn run(ws: &Workspace, package: &str, flags: &[String]) -> Result<(), String
             replace(path, &dest)?;
             println!("installed {}", dest.display());
         }
+    }
+    if let Some(id) = audio_unit.filter(|_| validate) {
+        au::validate(id)?;
+        println!("validated {}.component", clap.bundle);
     }
     Ok(())
 }
@@ -250,6 +273,7 @@ mod tests {
             bundle: "MyGain".into(),
             id: "com.example.gain".into(),
             name: "My Gain".into(),
+            au: None,
         };
         let plist = info_plist(&clap, "0.2.0");
         assert!(plist.contains("<key>CFBundleExecutable</key><string>MyGain</string>"));

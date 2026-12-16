@@ -157,6 +157,13 @@ the wrapper maps, so a wrapped build behaves like the CLAP one. Avoid
 features that only CLAP carries, such as per-voice modulation or note
 expressions.
 
+### Audio Units
+
+`cargo silkscreen bundle <package> --au` builds an AUv2 from the same
+wrapper, on macOS. The subset above applies to it as well. Extra output
+ports become further output buses, in order and by name. silkscreen has no
+AUv3 build, which would need an app extension inside an app.
+
 For tests, the `test-host` feature's `silkscreen_clap::test_host::load::<P>()`
 loads a plugin in process through clack-host, as a DAW would
 (`examples/gain-plugin/tests`).
