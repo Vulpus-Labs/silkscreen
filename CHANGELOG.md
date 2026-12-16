@@ -11,6 +11,8 @@ the latest tag, so a breaking change fails until the version is raised.
 
 ## Unreleased
 
+## 0.6.0 (2026-12-16)
+
 ### Added
 
 - `cargo silkscreen bundle --au` (macOS) builds an Audio Unit (AUv2)
