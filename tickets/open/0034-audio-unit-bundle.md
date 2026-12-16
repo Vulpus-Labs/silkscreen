@@ -35,7 +35,7 @@ A spike on 2026-12-16 built vxn-3 this way by hand, for arm64. It passed
       <manufacturer>` and fails if it does. `auval` finds only installed
       components, so this needs `--install`, and the error without it
       says so.
-- [ ] CI bundles, installs and validates `gain-plugin` as an Audio Unit
+- [x] CI bundles, installs and validates `gain-plugin` as an Audio Unit
       on macOS.
 - [x] `design/building-and-shipping.md` and `design/hosts.md` describe
       the Audio Unit build, including that the codes must not change once
@@ -108,4 +108,6 @@ target_link_libraries(plugin_au-build-helper PRIVATE "-framework AppKit")
 - `--sign` checked with an ad-hoc identity only.
 - `Clap` is a public struct, so its new `au` field is a breaking change:
   every crate is now at 0.6.0.
-- To do: the CI run, and signing with a Developer ID and `--notarize`.
+- CI run 49924948930: `gain-plugin` bundled, installed and passed by
+  `auval` on macOS 15. Released in 0.6.0.
+- To do: signing with a Developer ID, and `--notarize`.
