@@ -1,0 +1,92 @@
+---
+id: "0034"
+title: "cargo silkscreen bundle --au: an Audio Unit from the same wrapper"
+priority: medium
+created: 2026-12-16
+depends: []
+---
+
+## Summary
+
+Logic Pro and GarageBand load only Audio Units. clap-wrapper v0.18.0,
+which `--vst3` already uses, also builds AUv2, so `--au` can produce a
+`.component` from a plugin's CLAP code as `--vst3` produces a `.vst3`.
+macOS only; AUv3 is out of scope.
+
+A spike on 2026-12-16 built vxn-3 this way by hand, for arm64. It passed
+`auval` and `auval -strict`; see the notes.
+
+## Acceptance criteria
+
+- [ ] `cargo silkscreen bundle <package> --au` builds
+      `<target>/bundled/<bundle>.component` beside the `.clap`, alone or
+      with `--vst3`. On other platforms it fails, saying that Audio
+      Units are macOS only.
+- [ ] `[package.metadata.silkscreen.clap]` takes the manufacturer's name
+      and code, the subtype code and the type (`aumu` by default).
+      `--au` without a required one, or with a code that isn't four
+      ASCII characters, fails before building and names the key. So does
+      a manufacturer code with no upper-case letter, since Apple reserves
+      those.
+- [ ] `--universal`, `--sign`, `--notarize` and `--install` apply to the
+      `.component` as they do to the `.vst3`. It installs to
+      `~/Library/Audio/Plug-Ins/Components`.
+- [ ] `--validate` with `--au` runs `auval -v <type> <subtype>
+      <manufacturer>` and fails if it does. `auval` finds only installed
+      components, so this needs `--install`, and the error without it
+      says so.
+- [ ] CI bundles, installs and validates `gain-plugin` as an Audio Unit
+      on macOS.
+- [ ] `design/building-and-shipping.md` and `design/hosts.md` describe
+      the Audio Unit build, including that the codes must not change once
+      a plugin is public. `CHANGELOG.md` has an entry, and the README's
+      licence notes cover Apple's AudioUnitSDK.
+
+## Notes
+
+`vst3.rs` already does most of the work: building the static library,
+`lipo`, reading the native libraries and fetching clap-wrapper. Move what
+both formats need into a shared module instead of copying it.
+
+The spike's CMake project was the VST3 one with the target replaced:
+
+```cmake
+add_library(plugin_au MODULE module.cpp)
+target_add_auv2_wrapper(TARGET plugin_au
+    OUTPUT_NAME "vxn-3"
+    BUNDLE_IDENTIFIER "labs.vulpus.vxn3.au"
+    BUNDLE_VERSION "0.1.0"
+    MANUFACTURER_NAME "Vulpus Labs"
+    MANUFACTURER_CODE "VuLb"
+    SUBTYPE_CODE "vxn3"
+    INSTRUMENT_TYPE "aumu")
+target_compile_definitions(clap-wrapper-shared-detail
+    PRIVATE STATICALLY_LINKED_CLAP_ENTRY=1)
+target_link_libraries(plugin_au PRIVATE "${RUST_LIB}" ${native})
+
+target_sources(plugin_au-build-helper PRIVATE
+    helper_entry.cpp "${CLAP_WRAPPER_DIR}/src/detail/os/macos.mm")
+target_link_libraries(plugin_au-build-helper PRIVATE "-framework AppKit")
+```
+
+- **The build helper.** `target_add_auv2_wrapper` builds and runs an
+  executable that writes the `Info.plist` and the entry points. It links
+  `clap-wrapper-shared-detail`, so with `STATICALLY_LINKED_CLAP_ENTRY`
+  set it fails to link, for want of `clap_entry` and
+  `os::getPluginPath()`. The last two commands fix that. Given its
+  configuration from CMake, the helper never loads the plugin, so
+  `helper_entry.cpp` only needs a stub:
+
+  ```cpp
+  #include <clap/clap.h>
+  extern "C" const clap_plugin_entry_t clap_entry = {
+      CLAP_VERSION, nullptr, nullptr, nullptr};
+  ```
+
+- **SDK.** clap-wrapper fetches Apple's AudioUnitSDK 1.1.0 itself. Check
+  its licence at that tag for the README.
+- **Extra output ports (0027)** arrive as separate, named output buses:
+  all 16 of vxn-3's did, and each voice tried sounded on its own.
+- **Not tried in the spike:** a universal build, Developer ID signing,
+  notarization, resizing the editor, its mouse and keyboard input, or any
+  DAW. vxn-3's 0076 covers the checks in hosts.
