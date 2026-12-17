@@ -4,7 +4,7 @@
 use silkscreen_core::{ControlEvent, ControlId, Modifiers, Point, Vec2};
 use silkscreen_model::{
     Binding, Controller, Cursor, HostEvent, Model, ModelEvent, Origin, ParamIndex, ParamKnob,
-    ParamSpec, binding,
+    ParamSpec, Taper, binding,
 };
 
 static SPECS: [ParamSpec; 2] = [
@@ -338,4 +338,27 @@ fn a_knob_drives_a_stepped_param_position_by_position() {
         },
     );
     assert_eq!(model.get(wave), 3.0, "clamped at the last position");
+}
+
+#[test]
+fn knob_fills_from_the_centre_on_both_bipolar_tapers() {
+    static BIPOLAR: [ParamSpec; 3] = [
+        ParamSpec::new("Linear", -50.0, 50.0, 0.0),
+        ParamSpec::new("Bipolar", -50.0, 50.0, 0.0).taper(Taper::Bipolar),
+        ParamSpec::new("Detune", -50.0, 50.0, 0.0).taper(Taper::BipolarExp { mid: 20.0 }),
+    ];
+    let model = Model::new(&BIPOLAR);
+    for (i, origin) in [
+        (ParamIndex(0), 0.0),
+        (ParamIndex(1), 0.5),
+        (ParamIndex(2), 0.5),
+    ] {
+        let knob = ParamKnob::new(i);
+        assert_eq!(
+            knob.display(&model).origin,
+            origin,
+            "{}",
+            BIPOLAR[i.index()].name
+        );
+    }
 }

@@ -11,6 +11,12 @@ the latest tag, so a breaking change fails until the version is raised.
 
 ## Unreleased
 
+### Fixed
+
+- A knob on a `Taper::BipolarExp` param fills its arc from the centre, as
+  one on `Taper::Bipolar` does; it filled from the low end. Plugins with
+  such knobs re-bless their snapshots (0035).
+
 ## 0.6.0 (2026-12-16)
 
 ### Added

@@ -12,7 +12,7 @@ use silkscreen_core::{
 };
 
 use crate::model::{Edit, Model};
-use crate::param::{ParamIndex, ParamKind, ParamSpec, Taper};
+use crate::param::{ParamIndex, ParamKind, ParamSpec};
 
 pub trait Binding {
     /// React to an event on the bound control by editing the model.
@@ -537,11 +537,7 @@ impl Binding for ParamKnob {
         if self.steps > 0 {
             return WidgetState::stepped(model.get_normalized(p), self.steps);
         }
-        let origin = if model.spec(p).taper == Taper::Bipolar {
-            0.5
-        } else {
-            0.0
-        };
+        let origin = if model.spec(p).is_bipolar() { 0.5 } else { 0.0 };
         WidgetState::from_origin(model.get_normalized(p), origin)
     }
 
