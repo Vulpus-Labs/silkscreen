@@ -34,6 +34,10 @@ the latest tag, so a breaking change fails until the version is raised.
   window)` place a panel of fixed size, and `List::beside(control, width,
   rows, window)` a list shrunk to the whole rows that fit, below the
   control or above it. The drop-down and the dialogs use them (0042).
+- `silkscreen_clap::test_host` runs audio: `param`, `param_events` and
+  `value` for params by CLAP id, `run` and `run_instrument` for one block,
+  and `Running` (with `Block`) for several blocks and extra output ports
+  without deactivating between them (0043).
 
 ### Fixed
 

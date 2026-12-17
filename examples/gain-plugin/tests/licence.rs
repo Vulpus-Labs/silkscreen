@@ -13,7 +13,7 @@ use gain::engine::GainEngine;
 use gain_plugin::GainPlugin;
 use silkscreen::PluginUi;
 use silkscreen::bridge::Engine;
-use silkscreen_clap::test_host::{self, Host, HostAudio};
+use silkscreen_clap::test_host::{self, Host, Running};
 use silkscreen_clap::{SilkscreenPlugin, UnlockError, features, is_unlocked, try_unlock};
 
 const RATE: f32 = 8000.0;
@@ -94,19 +94,13 @@ fn save_code(id: &str, text: &str) {
 }
 
 struct Run {
-    processor: StartedPluginAudioProcessor<Host>,
+    running: Running,
 }
 
 impl Run {
     fn start(plugin: &mut PluginInstance<Host>) -> Self {
-        let config = PluginAudioConfiguration {
-            sample_rate: f64::from(RATE),
-            min_frames_count: 1,
-            max_frames_count: FRAMES as u32,
-        };
-        let processor = plugin.activate(|_, _| HostAudio, config).unwrap();
         Self {
-            processor: processor.start_processing().unwrap(),
+            running: Running::start(plugin, f64::from(RATE), FRAMES),
         }
     }
 
@@ -114,35 +108,11 @@ impl Run {
     fn blocks(&mut self, blocks: usize) -> Vec<f32> {
         let mut all = Vec::with_capacity(blocks * FRAMES);
         for _ in 0..blocks {
-            let mut in_bufs = [vec![1f32; FRAMES], vec![1f32; FRAMES]];
-            let mut out_bufs = [vec![0f32; FRAMES], vec![0f32; FRAMES]];
-            let mut in_ports = AudioPorts::with_capacity(2, 1);
-            let mut out_ports = AudioPorts::with_capacity(2, 1);
-            let ins = in_ports.with_input_buffers([AudioPortBuffer {
-                channels: AudioPortBufferType::f32_input_only(
-                    in_bufs.iter_mut().map(InputChannel::variable),
-                ),
-                latency: 0,
-            }]);
-            let mut outs = out_ports.with_output_buffers([AudioPortBuffer {
-                channels: AudioPortBufferType::f32_output_only(
-                    out_bufs.iter_mut().map(Vec::as_mut_slice),
-                ),
-                latency: 0,
-            }]);
-            let events = EventBuffer::new();
-            let mut output = EventBuffer::new();
-            self.processor
-                .process(
-                    &ins,
-                    &mut outs,
-                    &events.as_input(),
-                    &mut output.as_output(),
-                    None,
-                    None,
-                )
-                .unwrap();
-            let [left, right] = out_bufs;
+            let ones = [1f32; FRAMES];
+            let (left, right) = self
+                .running
+                .block(&EventBuffer::new(), &ones, &ones)
+                .into_main();
             assert_eq!(left, right);
             all.extend(left);
         }
@@ -150,7 +120,7 @@ impl Run {
     }
 
     fn stop(self, plugin: &mut PluginInstance<Host>) {
-        plugin.deactivate(self.processor.stop_processing());
+        self.running.stop(plugin);
     }
 }
 

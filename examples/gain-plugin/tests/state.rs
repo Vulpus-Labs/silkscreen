@@ -2,13 +2,11 @@
 //! the editor zoom set through the gui extension.
 
 use clack_extensions::gui::{GuiSize, PluginGui};
-use clack_extensions::params::{ParamRescanFlags, PluginParams};
+use clack_extensions::params::ParamRescanFlags;
 use clack_extensions::state::PluginState;
-use clack_host::events::event_types::ParamValueEvent;
 use clack_host::prelude::*;
-use clack_host::utils::Cookie;
 use gain_plugin::GainPlugin;
-use silkscreen_clap::test_host::{self, Host, HostAudio};
+use silkscreen_clap::test_host::{self, Host, Running};
 
 const GAIN_ID: u32 = 1;
 const FRAMES: usize = 4800;
@@ -17,77 +15,22 @@ fn load() -> (PluginEntry, PluginInstance<Host>) {
     test_host::load::<GainPlugin>()
 }
 
-fn gain_event(db: f64) -> ParamValueEvent {
-    ParamValueEvent::new(
-        0,
-        ClapId::new(GAIN_ID),
-        Pckn::match_all(),
-        db,
-        Cookie::empty(),
-    )
-}
-
 fn amp(db: f32) -> f32 {
     10f32.powf(db / 20.0)
 }
 
-fn activate(plugin: &mut PluginInstance<Host>) -> StartedPluginAudioProcessor<Host> {
-    let config = PluginAudioConfiguration {
-        sample_rate: 48_000.0,
-        min_frames_count: 1,
-        max_frames_count: FRAMES as u32,
-    };
-    let processor = plugin.activate(|_, _| HostAudio, config).unwrap();
-    processor.start_processing().unwrap()
-}
-
-/// One block of all-1.0 input: the left output channel and the output
-/// events.
-fn process(
-    processor: &mut StartedPluginAudioProcessor<Host>,
-    events: &EventBuffer,
-) -> (Vec<f32>, EventBuffer) {
-    let mut in_bufs = [vec![1f32; FRAMES], vec![1f32; FRAMES]];
-    let mut out_bufs = [vec![0f32; FRAMES], vec![0f32; FRAMES]];
-    let mut in_ports = AudioPorts::with_capacity(2, 1);
-    let mut out_ports = AudioPorts::with_capacity(2, 1);
-    let ins = in_ports.with_input_buffers([AudioPortBuffer {
-        channels: AudioPortBufferType::f32_input_only(
-            in_bufs.iter_mut().map(InputChannel::variable),
-        ),
-        latency: 0,
-    }]);
-    let mut outs = out_ports.with_output_buffers([AudioPortBuffer {
-        channels: AudioPortBufferType::f32_output_only(out_bufs.iter_mut().map(Vec::as_mut_slice)),
-        latency: 0,
-    }]);
-    let mut output = EventBuffer::new();
-    processor
-        .process(
-            &ins,
-            &mut outs,
-            &events.as_input(),
-            &mut output.as_output(),
-            None,
-            None,
-        )
-        .unwrap();
-    let [left, _] = out_bufs;
-    (left, output)
+fn ones() -> Vec<f32> {
+    vec![1f32; FRAMES]
 }
 
 /// One activate/process/deactivate cycle; the last output sample.
 fn run(plugin: &mut PluginInstance<Host>, events: &EventBuffer) -> f32 {
-    let mut processor = activate(plugin);
-    let (left, _) = process(&mut processor, events);
-    plugin.deactivate(processor.stop_processing());
+    let (left, _) = test_host::run(plugin, 48_000.0, events, &ones(), &ones());
     left[FRAMES - 1]
 }
 
 fn automate(plugin: &mut PluginInstance<Host>, db: f64) {
-    let mut events = EventBuffer::new();
-    events.push(&gain_event(db));
-    run(plugin, &events);
+    run(plugin, &test_host::param_events(&[(0, GAIN_ID, db)]));
 }
 
 fn save(plugin: &mut PluginInstance<Host>) -> Vec<u8> {
@@ -105,9 +48,7 @@ fn restore(plugin: &mut PluginInstance<Host>, bytes: &[u8]) -> bool {
 }
 
 fn gain(plugin: &mut PluginInstance<Host>) -> f64 {
-    let mut handle = plugin.plugin_handle();
-    let params = handle.get_extension::<PluginParams>().unwrap();
-    params.get_value(&mut handle, ClapId::new(GAIN_ID)).unwrap()
+    test_host::value(plugin, GAIN_ID)
 }
 
 #[test]
@@ -148,13 +89,17 @@ fn loading_while_active_reaches_the_engine_without_echo() {
     let saved = save(&mut plugin); // the default, 0 dB
     automate(&mut plugin, -20.0);
 
-    let mut processor = activate(&mut plugin);
-    let (left, _) = process(&mut processor, &EventBuffer::new());
+    let mut running = Running::start(&mut plugin, 48_000.0, FRAMES);
+    let left = running
+        .block(&EventBuffer::new(), &ones(), &ones())
+        .into_main()
+        .0;
     assert!((left[FRAMES - 1] - amp(-20.0)).abs() < 1e-4);
 
     assert!(restore(&mut plugin, &saved));
     assert_eq!(gain(&mut plugin), 0.0);
-    let (left, output) = process(&mut processor, &EventBuffer::new());
+    let block = running.block(&EventBuffer::new(), &ones(), &ones());
+    let (left, output) = (&block.ports[0][0], block.events);
     // Applied like any change: a 20 ms glide, settled within the block.
     assert!(
         (left[FRAMES - 1] - 1.0).abs() < 1e-2,
@@ -166,7 +111,7 @@ fn loading_while_active_reaches_the_engine_without_echo() {
         0,
         "the host chose this state; it isn't told of it as edits"
     );
-    plugin.deactivate(processor.stop_processing());
+    running.stop(&mut plugin);
 }
 
 #[test]

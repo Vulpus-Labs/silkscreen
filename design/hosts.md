@@ -166,7 +166,31 @@ AUv3 build, which would need an app extension inside an app.
 
 For tests, the `test-host` feature's `silkscreen_clap::test_host::load::<P>()`
 loads a plugin in process through clack-host, as a DAW would
-(`examples/gain-plugin/tests`).
+(`examples/gain-plugin/tests`). It also runs audio:
+
+- `param(time, id, value)` and `param_events(&[(time, id, value)])` build
+  param changes by CLAP id and sample time; `value(plugin, id)` reads a
+  param as the host sees it.
+- `run(plugin, rate, events, left, right)` activates, processes one stereo
+  block and deactivates, returning the two output channels;
+  `run_instrument(plugin, rate, frames, events)` does the same with no
+  input port.
+- `Running::start(plugin, rate, max_frames)` keeps the plugin active for
+  several blocks (`block`, `instrument_block`), so state and latency carry
+  across them. `with_output_ports(n)` connects the `OUTPUT_PORTS`' extra
+  stereo ports, and each `Block` holds every connected port's channels and
+  the plugin's output events. `Running` does not borrow the plugin, so a
+  test can read params or load state while it runs. It ends with
+  `stop(&mut plugin)`, which deactivates; there is no `Drop` that does so,
+  because clack needs the instance to deactivate and a `Drop` has none.
+  Dropping a `Running` unstopped panics, so the mistake shows at once, not
+  as a failed activation later.
+
+A test's mistakes panic with a message that names them: channels of
+different lengths, a block longer than the activation's maximum, a param
+event or read for an id the plugin lacks. Each block allocates its port
+buffers, so a test that counts allocations in `process` keeps its own
+buffers.
 
 ## Web: `silkscreen-host-web`
 
