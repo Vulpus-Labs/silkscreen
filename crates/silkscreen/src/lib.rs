@@ -51,9 +51,9 @@ pub use silkscreen_bridge::{EngineEvent, EngineLink, ParamIndex};
 pub use silkscreen_core::{ControlId, IRect, RawEvent, RawKind};
 pub use silkscreen_model::{
     ActionButton, AppVersion, Binding, BindingExt, Described, Dimmed, FactoryPreset, HostEvent,
-    LearnButton, Learning, LevelCommand, Model, PanelButton, ParamDropDown, ParamFader, ParamKnob,
-    ParamPick, ParamRadio, ParamSelector, ParamSpec, ParamToggle, Preset, PresetAction,
-    PresetButton, PresetCommand, SyncedKnob, TabButton, Unbound,
+    LearnButton, Learning, LevelCommand, Model, Move, PanelButton, ParamDropDown, ParamFader,
+    ParamKnob, ParamPick, ParamRadio, ParamSelector, ParamSpec, ParamToggle, Preset, PresetAction,
+    PresetButton, PresetCommand, SyncedKnob, TabButton, Travel, Unbound,
 };
 pub use table::{Cell, Choose, Column, Row, Table};
 pub use textfield::TextField;

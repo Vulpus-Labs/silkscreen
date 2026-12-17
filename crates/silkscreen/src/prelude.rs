@@ -75,7 +75,8 @@
 
 // Params and the model.
 pub use crate::model::{
-    Binding, BindingExt, Described, Dimmed, Edit, Model, ParamIndex, ParamSpec, Taper, UiRequest,
+    Binding, BindingExt, Described, Dimmed, Edit, Model, Move, ParamIndex, ParamSpec, Taper,
+    Travel, UiRequest,
 };
 
 // Stock bindings.

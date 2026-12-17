@@ -43,6 +43,12 @@ the latest tag, so a breaking change fails until the version is raised.
   the stock bindings, `Binding`, `Edit`, `Model`, `ControlEvent`,
   `WidgetState`, `Layout`, `Rect` and so on). The template and examples
   use it (0044).
+- `Travel` holds a knob's or fader's drag, fine drag, click to jump,
+  wheel and reset, and tells its binding what to do as a `Move` (`Begin`,
+  `Set`, `End`, `Commit`, `Reset`), so a custom binding supplies only
+  what a position means; `hold` keeps a drag at a limit the binding
+  stopped at. `ParamKnob`, `ParamFader` and `SyncedKnob` are built on it,
+  and both names are in the prelude (0039).
 
 ### Fixed
 

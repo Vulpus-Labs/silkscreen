@@ -291,8 +291,8 @@ pub struct SyncedKnob {
     params: [ParamIndex; 3],
     /// Division indices, shortest to longest.
     order: Vec<usize>,
-    /// Synced: the knob's position during a drag, 0..1 over the order.
-    drag: Option<f32>,
+    /// Synced: the knob's handling, one step per division.
+    travel: Travel,
 }
 
 impl SyncedKnob {
@@ -301,11 +301,13 @@ impl SyncedKnob {
     pub fn new(time: ParamIndex, division: ParamIndex, sync: ParamIndex, lengths: &[f32]) -> Self {
         let mut order: Vec<usize> = (0..lengths.len()).collect();
         order.sort_by(|a, b| lengths[*a].total_cmp(&lengths[*b]));
+        let mut travel = Travel::knob();
+        travel.steps = u16::try_from(order.len()).unwrap_or(u16::MAX);
         Self {
             time: ParamKnob::new(time),
             params: [time, division, sync],
             order,
-            drag: None,
+            travel,
         }
     }
 
@@ -338,49 +340,25 @@ impl SyncedKnob {
         let rank = (position.clamp(0.0, 1.0) * self.last() as f32).round() as usize;
         self.order[rank] as f32
     }
-
-    fn set_division(&self, edit: &mut Edit<'_>, division: f32) {
-        if edit.get(self.division()) != division {
-            edit.set(self.division(), division);
-        }
-    }
 }
 
 impl Binding for SyncedKnob {
     fn on_event(&mut self, event: &ControlEvent, edit: &mut Edit<'_>) {
         // A drag stays with the param it began on, whatever the sync
         // switch does meanwhile (automation), so its gesture closes.
-        let time_dragging = self.time.dragging();
-        if time_dragging || (!Self::synced(edit.get(self.params[2])) && self.drag.is_none()) {
+        let synced = Self::synced(edit.get(self.params[2]));
+        if self.time.dragging() || (!synced && !self.travel.dragging()) {
             self.time.on_event(event, edit);
             return;
         }
         let p = self.division();
-        match event {
-            ControlEvent::DragStart { .. } => {
-                edit.begin(p);
-                self.drag = Some(self.position(edit.get(p)));
-            }
-            ControlEvent::Drag { delta, mods, .. } => {
-                if let Some(pos) = self.drag {
-                    let gain = if mods.shift { self.time.fine } else { 1.0 };
-                    let next = (pos - delta.y / self.time.drag_px * gain).clamp(0.0, 1.0);
-                    self.drag = Some(next);
-                    let division = self.division_at(next);
-                    self.set_division(edit, division);
-                }
-            }
-            ControlEvent::DragEnd { .. } if self.drag.is_some() => {
-                self.drag = None;
-                edit.end(p);
-            }
-            ControlEvent::Click { count, mods } if *count >= 2 || mods.cmd => edit.reset(p),
-            ControlEvent::Wheel { delta, .. } if delta.y != 0.0 => {
-                let step = delta.y.signum() / self.last().max(1) as f32;
-                let next = self.division_at(self.position(edit.get(p)) + step);
-                edit.commit(p, next);
-            }
-            _ => {}
+        match self.travel.on_event(event, self.position(edit.get(p))) {
+            Some(Move::Begin) => edit.begin(p),
+            Some(Move::Set(position)) => edit.set(p, self.division_at(position)),
+            Some(Move::End) => edit.end(p),
+            Some(Move::Commit(position)) => edit.commit(p, self.division_at(position)),
+            Some(Move::Reset) => edit.reset(p),
+            None => {}
         }
     }
 
@@ -441,6 +419,262 @@ pub fn spec_of(specs: &[ParamSpec], param: ParamIndex) -> Result<&ParamSpec, Str
     })
 }
 
+/// The handling of a knob or fader, apart from what its position means:
+/// drag, fine drag, click on a fader's track to jump, the wheel and reset
+/// ([design/model.md]). [`ParamKnob`] and [`ParamFader`] are built on it;
+/// a custom binding uses it to change only what a position means, as a
+/// knob that lands on notes or a fader that pushes a second param.
+///
+/// A position is a place along the travel, 0 at the bottom to 1 at the
+/// top. The binding passes each event to [`on_event`](Self::on_event)
+/// with the position its control stands at, and does what the returned
+/// [`Move`] asks. Each `Move` names the [`Edit`] method that a binding of
+/// one param calls for it:
+///
+/// | Input | `Move` |
+/// |---|---|
+/// | Drag start | [`Begin`](Move::Begin) |
+/// | Drag, by [`drag_px`](Self::drag_px) (a knob) or the track (a fader) for the whole travel, × [`fine`](Self::fine) with Shift | [`Set`](Move::Set) |
+/// | Drag end | [`End`](Move::End) |
+/// | Click on a fader's track, off the cap | [`Commit`](Move::Commit) of the position clicked |
+/// | Wheel | [`Commit`](Move::Commit), [`wheel_step`](Self::wheel_step) per line (× fine with Shift), or with [`steps`](Self::steps) one step an event |
+/// | Double-click, or Cmd-click | [`Reset`](Move::Reset) |
+///
+/// A drag carries its own position from event to event, so switching
+/// Shift mid-drag doesn't jump, and a drag pushed past either end turns
+/// back at once. A binding that stops short of the position a `Set` asks
+/// for, at a limit of its own, answers with [`hold`](Self::hold).
+///
+/// A knob that lands on whole decibels:
+///
+/// ```
+/// use silkscreen_core::{ControlEvent, ControlId, Modifiers, Point, Vec2, WidgetState};
+/// use silkscreen_model::{Binding, Controller, Edit, Model, Move, ParamIndex, ParamSpec, Travel};
+///
+/// #[derive(Debug)]
+/// struct WholeDb {
+///     gain: [ParamIndex; 1],
+///     travel: Travel,
+/// }
+///
+/// impl WholeDb {
+///     fn new(gain: ParamIndex, decibels: u16) -> Self {
+///         let mut travel = Travel::knob();
+///         travel.steps = decibels + 1; // the wheel: a decibel at a time
+///         Self { gain: [gain], travel }
+///     }
+/// }
+///
+/// impl Binding for WholeDb {
+///     fn on_event(&mut self, event: &ControlEvent, edit: &mut Edit<'_>) {
+///         let [p] = self.gain;
+///         let spec = edit.model().spec(p);
+///         let db = |position: f32| spec.denormalize(position).round();
+///         match self.travel.on_event(event, edit.get_normalized(p)) {
+///             Some(Move::Begin) => edit.begin(p),
+///             // Not answered with `hold`: the drag goes on from the
+///             // position asked, so a slow one still reaches the next dB.
+///             Some(Move::Set(position)) => edit.set(p, db(position)),
+///             Some(Move::End) => edit.end(p),
+///             Some(Move::Commit(position)) => edit.commit(p, db(position)),
+///             Some(Move::Reset) => edit.reset(p),
+///             None => {}
+///         }
+///     }
+///
+///     fn display(&self, model: &Model) -> WidgetState {
+///         WidgetState::value(model.get_normalized(self.gain[0]))
+///     }
+///
+///     fn params(&self) -> &[ParamIndex] {
+///         &self.gain
+///     }
+/// }
+///
+/// static SPECS: [ParamSpec; 1] = [ParamSpec::new("Gain", -60.0, 12.0, 0.0)];
+/// let knob = ControlId(0);
+/// let mut model = Model::new(&SPECS);
+/// let mut controller = Controller::new(vec![Box::new(WholeDb::new(ParamIndex(0), 72)) as Box<dyn Binding>]);
+/// let (pos, mods) = (Point::new(0.0, 0.0), Modifiers::NONE);
+/// controller.handle_control(&mut model, knob, &ControlEvent::DragStart { pos, mods });
+/// // Ten moves of a pixel, each 0.36 dB: whole decibels all the way.
+/// for _ in 0..10 {
+///     let delta = Vec2::new(0.0, -1.0);
+///     controller.handle_control(&mut model, knob, &ControlEvent::Drag { delta, pos, mods });
+///     assert_eq!(model.get(ParamIndex(0)).fract(), 0.0);
+/// }
+/// controller.handle_control(&mut model, knob, &ControlEvent::DragEnd { over: None, mods });
+/// assert_eq!(model.get(ParamIndex(0)), 4.0);
+/// ```
+///
+/// [design/model.md]: https://github.com/Vulpus-Labs/silkscreen/blob/main/design/model.md
+#[derive(Clone, Debug)]
+pub struct Travel {
+    /// A knob's pixels of vertical drag for the whole travel. Default
+    /// 200. A fader's drag follows its track instead.
+    pub drag_px: f32,
+    /// Sensitivity multiplier while Shift is held. Default 0.1.
+    pub fine: f32,
+    /// Change in position per wheel line. Default 0.01.
+    pub wheel_step: f32,
+    /// Positions along the travel, for a stepped control: with 2 or
+    /// more, each wheel event moves one step, however many lines it
+    /// scrolls and Shift or not. Default 0, continuous.
+    pub steps: u16,
+    fader: bool,
+    /// A fader's track, from [`attach`](Self::attach).
+    track: Option<FaderGeometry>,
+    /// The position during a drag, kept apart from the model's value so
+    /// it doesn't pick up rounding or snapping from the binding.
+    drag: Option<f32>,
+    /// Where a press on the track (not the cap) would jump to, if it
+    /// becomes a click.
+    jump: Option<f32>,
+}
+
+/// What a [`Travel`] asks its binding to do for one event. Each names the
+/// [`Edit`] method that a binding of one param calls for it, with the
+/// position mapped to a value.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Move {
+    /// A drag began: open the gestures it may change
+    /// ([`Edit::begin`]).
+    Begin,
+    /// During a drag, go to this position ([`Edit::set`]). If the binding
+    /// stops short of it, at a limit of its own, it answers with
+    /// [`Travel::hold`].
+    Set(f32),
+    /// The drag ended: close what it opened ([`Edit::end`]).
+    End,
+    /// One complete change to this position, from a click on a fader's
+    /// track or a wheel line ([`Edit::commit`]). It may come during a
+    /// drag, from the wheel, and must leave the drag's gestures open, as
+    /// `commit` does.
+    Commit(f32),
+    /// A double-click or Cmd-click: reset, as one complete change
+    /// ([`Edit::reset`]). The binding decides what reset means.
+    Reset,
+}
+
+impl Travel {
+    /// A knob's handling: a vertical drag of [`drag_px`](Self::drag_px)
+    /// for the whole travel.
+    pub fn knob() -> Self {
+        Self {
+            drag_px: 200.0,
+            fine: 0.1,
+            wheel_step: 0.01,
+            steps: 0,
+            fader: false,
+            track: None,
+            drag: None,
+            jump: None,
+        }
+    }
+
+    /// A fader's handling: the drag moves 1:1 with the cap, and a click on
+    /// the track jumps there. It needs its track, from
+    /// [`attach`](Self::attach); until then drags and clicks do nothing.
+    pub fn fader() -> Self {
+        Self {
+            fader: true,
+            ..Self::knob()
+        }
+    }
+
+    /// Take a fader's track from `control`. Call it from
+    /// [`Binding::attach`]; a knob needs nothing from its control.
+    pub fn attach(&mut self, control: &ControlSpec) {
+        if self.fader {
+            self.track = Some(FaderGeometry::new(control.rect));
+        }
+    }
+
+    /// Whether a drag is under way, from [`Move::Begin`] to [`Move::End`].
+    /// A binding whose meaning depends on other params (a mode switch)
+    /// reads them only while this is false, so a drag keeps the meaning it
+    /// began with.
+    pub fn dragging(&self) -> bool {
+        self.drag.is_some()
+    }
+
+    /// Handle `event` on the control, which stands at `position` (0..1
+    /// along the travel; it need not be a param's normalized value), and
+    /// say what the binding should do, if anything.
+    pub fn on_event(&mut self, event: &ControlEvent, position: f32) -> Option<Move> {
+        match event {
+            ControlEvent::Press {
+                pos,
+                button: MouseButton::Left,
+                ..
+            } => {
+                self.jump = self
+                    .track
+                    .and_then(|g| (!g.cap(position).contains(*pos)).then(|| g.value_at(pos.y)));
+                None
+            }
+            ControlEvent::DragStart { .. } => {
+                self.jump = None;
+                self.drag = Some(position);
+                Some(Move::Begin)
+            }
+            ControlEvent::Drag { delta, mods, .. } => {
+                let from = self.drag?;
+                let px = if self.fader {
+                    self.track?.travel()
+                } else {
+                    self.drag_px
+                };
+                let gain = if mods.shift { self.fine } else { 1.0 };
+                let next = (from - delta.y / px * gain).clamp(0.0, 1.0);
+                self.drag = Some(next);
+                Some(Move::Set(next))
+            }
+            ControlEvent::DragEnd { .. } => self.drag.take().map(|_| Move::End),
+            ControlEvent::Click { count, mods } if *count >= 2 || mods.cmd => {
+                self.jump = None;
+                Some(Move::Reset)
+            }
+            ControlEvent::Click { .. } => self.jump.take().map(Move::Commit),
+            ControlEvent::Wheel { delta, mods } if delta.y != 0.0 => {
+                let step = if self.steps > 1 {
+                    delta.y.signum() / f32::from(self.steps - 1)
+                } else {
+                    let gain = if mods.shift { self.fine } else { 1.0 };
+                    delta.y * self.wheel_step * gain
+                };
+                Some(Move::Commit((position + step).clamp(0.0, 1.0)))
+            }
+            _ => None,
+        }
+    }
+
+    /// Answer a [`Move::Set`] that the binding stopped short of, at a limit
+    /// of its own, with the position it took: the drag goes on from there,
+    /// so turning back responds at once. A binding that only rounds or
+    /// snaps the position doesn't answer, so the drag goes on from the
+    /// position asked and a slow drag still reaches the next step. Outside
+    /// a drag this does nothing.
+    pub fn hold(&mut self, position: f32) {
+        if let Some(drag) = &mut self.drag {
+            *drag = position.clamp(0.0, 1.0);
+        }
+    }
+}
+
+/// Drive one param from `travel`, the position being its normalized value:
+/// what [`ParamKnob`] and [`ParamFader`] do.
+fn drive(travel: &mut Travel, p: ParamIndex, event: &ControlEvent, edit: &mut Edit<'_>) {
+    match travel.on_event(event, edit.get_normalized(p)) {
+        Some(Move::Begin) => edit.begin(p),
+        Some(Move::Set(position)) => edit.set_normalized(p, position),
+        Some(Move::End) => edit.end(p),
+        Some(Move::Commit(position)) => edit.commit_normalized(p, position),
+        Some(Move::Reset) => edit.reset(p),
+        None => {}
+    }
+}
+
 /// The default knob behaviour, bound to one param:
 ///
 /// | Input | Effect |
@@ -453,7 +687,7 @@ pub fn spec_of(specs: &[ParamSpec], param: ParamIndex) -> Result<&ParamSpec, Str
 /// Every edit is bracketed by a gesture. On a stepped param (a wave
 /// rotary) a drag moves through the positions, the wheel
 /// steps one position per line, and the widget is told the position
-/// count for its detents.
+/// count for its detents. Its handling is a [`Travel`].
 #[derive(Clone, Debug)]
 pub struct ParamKnob {
     param: [ParamIndex; 1],
@@ -463,11 +697,9 @@ pub struct ParamKnob {
     pub fine: f32,
     /// Normalized change per wheel line. Default 0.01.
     pub wheel_step: f32,
-    /// Normalized position during a drag, kept apart from the model's value
-    /// so it doesn't pick up rounding from the plain-value round trip.
-    drag: Option<f32>,
-    /// A stepped param's position count (from `attach`), else 0.
-    steps: u16,
+    /// The handling; its `steps` are a stepped param's position count
+    /// (from `attach`), else 0.
+    travel: Travel,
 }
 
 impl ParamKnob {
@@ -477,14 +709,13 @@ impl ParamKnob {
             drag_px: 200.0,
             fine: 0.1,
             wheel_step: 0.01,
-            drag: None,
-            steps: 0,
+            travel: Travel::knob(),
         }
     }
 
     /// Whether a drag of this knob is under way.
     pub fn dragging(&self) -> bool {
-        self.drag.is_some()
+        self.travel.dragging()
     }
 
     pub fn param(&self) -> ParamIndex {
@@ -494,42 +725,17 @@ impl ParamKnob {
 
 impl Binding for ParamKnob {
     fn on_event(&mut self, event: &ControlEvent, edit: &mut Edit<'_>) {
+        self.travel.drag_px = self.drag_px;
+        self.travel.fine = self.fine;
+        self.travel.wheel_step = self.wheel_step;
         let p = self.param();
-        match event {
-            ControlEvent::DragStart { .. } => {
-                edit.begin(p);
-                self.drag = Some(edit.get_normalized(p));
-            }
-            ControlEvent::Drag { delta, mods, .. } => {
-                if let Some(pos) = self.drag {
-                    let gain = if mods.shift { self.fine } else { 1.0 };
-                    let next = (pos - delta.y / self.drag_px * gain).clamp(0.0, 1.0);
-                    self.drag = Some(next);
-                    edit.set_normalized(p, next);
-                }
-            }
-            ControlEvent::DragEnd { .. } if self.drag.is_some() => {
-                self.drag = None;
-                edit.end(p);
-            }
-            ControlEvent::Click { count, mods } if *count >= 2 || mods.cmd => edit.reset(p),
-            ControlEvent::Wheel { delta, .. } if delta.y != 0.0 && self.steps > 1 => {
-                let next = edit.get(p) + delta.y.signum();
-                edit.commit(p, next);
-            }
-            ControlEvent::Wheel { delta, mods } if delta.y != 0.0 => {
-                let gain = if mods.shift { self.fine } else { 1.0 };
-                let next = edit.get_normalized(p) + delta.y * self.wheel_step * gain;
-                edit.commit_normalized(p, next);
-            }
-            _ => {}
-        }
+        drive(&mut self.travel, p, event, edit);
     }
 
     fn display(&self, model: &Model) -> WidgetState {
         let p = self.param();
-        if self.steps > 0 {
-            return WidgetState::stepped(model.get_normalized(p), self.steps);
+        if self.travel.steps > 0 {
+            return WidgetState::stepped(model.get_normalized(p), self.travel.steps);
         }
         let origin = if model.spec(p).is_bipolar() { 0.5 } else { 0.0 };
         WidgetState::from_origin(model.get_normalized(p), origin)
@@ -548,7 +754,7 @@ impl Binding for ParamKnob {
         let spec = spec_of(specs, self.param())?;
         control_is("ParamKnob", control, ControlKind::Knob)?;
         if let ParamKind::Stepped { labels } = spec.kind {
-            self.steps = u16::try_from(labels.len()).unwrap_or(u16::MAX);
+            self.travel.steps = u16::try_from(labels.len()).unwrap_or(u16::MAX);
             return Ok(());
         }
         continuous("ParamKnob", spec)
@@ -598,7 +804,7 @@ fn control_is(binding: &str, control: &ControlSpec, kind: ControlKind) -> Result
 /// | Double-click, or Cmd-click | reset to default |
 /// | Wheel | [`ParamFader::wheel_step`] per line (× fine with shift) |
 ///
-/// Every edit is bracketed by a gesture.
+/// Every edit is bracketed by a gesture. Its handling is a [`Travel`].
 #[derive(Clone, Debug)]
 pub struct ParamFader {
     param: [ParamIndex; 1],
@@ -606,13 +812,9 @@ pub struct ParamFader {
     pub fine: f32,
     /// Normalized change per wheel line. Default 0.01.
     pub wheel_step: f32,
-    geometry: Option<FaderGeometry>,
-    drag: Option<f32>,
-    /// Where a press on the track (not the cap) would jump to, if it
-    /// becomes a click.
-    jump: Option<f32>,
-    /// A stepped param's position count (from `attach`), else 0.
-    steps: u16,
+    /// The handling, with the track from `attach`; its `steps` are a
+    /// stepped param's position count, else 0.
+    travel: Travel,
 }
 
 impl ParamFader {
@@ -621,10 +823,7 @@ impl ParamFader {
             param: [param],
             fine: 0.1,
             wheel_step: 0.01,
-            geometry: None,
-            drag: None,
-            jump: None,
-            steps: 0,
+            travel: Travel::fader(),
         }
     }
 
@@ -635,54 +834,10 @@ impl ParamFader {
 
 impl Binding for ParamFader {
     fn on_event(&mut self, event: &ControlEvent, edit: &mut Edit<'_>) {
+        self.travel.fine = self.fine;
+        self.travel.wheel_step = self.wheel_step;
         let p = self.param();
-        match event {
-            ControlEvent::Press {
-                pos,
-                button: MouseButton::Left,
-                ..
-            } => {
-                self.jump = self.geometry.and_then(|g| {
-                    (!g.cap(edit.get_normalized(p)).contains(*pos)).then(|| g.value_at(pos.y))
-                });
-            }
-            ControlEvent::DragStart { .. } => {
-                self.jump = None;
-                edit.begin(p);
-                self.drag = Some(edit.get_normalized(p));
-            }
-            ControlEvent::Drag { delta, mods, .. } => {
-                if let (Some(pos), Some(g)) = (self.drag, self.geometry) {
-                    let gain = if mods.shift { self.fine } else { 1.0 };
-                    let next = (pos - delta.y / g.travel() * gain).clamp(0.0, 1.0);
-                    self.drag = Some(next);
-                    edit.set_normalized(p, next);
-                }
-            }
-            ControlEvent::DragEnd { .. } if self.drag.is_some() => {
-                self.drag = None;
-                edit.end(p);
-            }
-            ControlEvent::Click { count, mods } if *count >= 2 || mods.cmd => {
-                self.jump = None;
-                edit.reset(p);
-            }
-            ControlEvent::Click { .. } => {
-                if let Some(value) = self.jump.take() {
-                    edit.commit_normalized(p, value);
-                }
-            }
-            ControlEvent::Wheel { delta, .. } if delta.y != 0.0 && self.steps > 1 => {
-                let next = edit.get(p) + delta.y.signum();
-                edit.commit(p, next);
-            }
-            ControlEvent::Wheel { delta, mods } if delta.y != 0.0 => {
-                let gain = if mods.shift { self.fine } else { 1.0 };
-                let next = edit.get_normalized(p) + delta.y * self.wheel_step * gain;
-                edit.commit_normalized(p, next);
-            }
-            _ => {}
-        }
+        drive(&mut self.travel, p, event, edit);
     }
 
     fn display(&self, model: &Model) -> WidgetState {
@@ -702,11 +857,11 @@ impl Binding for ParamFader {
         let spec = spec_of(specs, self.param())?;
         control_is("ParamFader", control, ControlKind::Fader)?;
         if let ParamKind::Stepped { labels } = spec.kind {
-            self.steps = u16::try_from(labels.len()).unwrap_or(u16::MAX);
+            self.travel.steps = u16::try_from(labels.len()).unwrap_or(u16::MAX);
         } else {
             continuous("ParamFader", spec)?;
         }
-        self.geometry = Some(FaderGeometry::new(control.rect));
+        self.travel.attach(control);
         Ok(())
     }
 }

@@ -337,6 +337,51 @@ wrapped.
   patch, such as a legato switch while the synth is in a polyphonic
   mode.
 
+### Knob and fader handling
+
+`Travel` holds the input handling of a knob or fader apart from what its
+position means, so a binding that changes only the meaning (a cutoff
+that lands on notes, a fader that pushes a second param) doesn't rewrite
+the drag, fine drag, click to jump, wheel and reset. `ParamKnob`,
+`ParamFader` and `SyncedKnob` are built on it.
+
+`Travel::knob()` drags by `drag_px` (200) for the whole travel;
+`Travel::fader()` moves 1:1 with the cap and jumps on a click on its
+track, which it takes from the control in `attach`. Both have `fine`
+(0.1, under Shift), `wheel_step` (0.01 a line) and `steps`: with two or
+more, each wheel event moves one step instead.
+
+A position is a place along the travel, 0 to 1. The binding passes each
+event to `on_event(event, position)`, giving where its control stands
+now: a param's normalized value, or anything else (a division's rank in
+length order, a note in a narrower range). `on_event` returns the `Move`
+to make, each named for the `Edit` method a binding of one param calls:
+
+| `Move` | From | A one-param binding |
+|---|---|---|
+| `Begin` | drag start | `begin` |
+| `Set(position)` | each drag move | `set` the value at `position` |
+| `End` | drag end, if a drag began | `end` |
+| `Commit(position)` | a click on a fader's track, off the cap; a wheel line | `commit` the value at `position` |
+| `Reset` | double-click, or Cmd-click | `reset`, or whatever reset means |
+
+A drag keeps its own position from move to move, clamped to the travel,
+so switching Shift mid-drag doesn't jump and a drag pushed past an end
+turns back at once. A binding that rounds or snaps a `Set` lets it be:
+the drag goes on from the unsnapped position, so a slow drag still
+reaches the next step. A binding that stops short of a `Set`, at a limit
+of its own, answers with `hold(position_taken)`, and the drag goes on
+from there. A press on a fader's track jumps only if it becomes a click.
+
+`Commit` and `Reset` are complete changes, and may come while a drag is
+under way (the wheel). Made with `Edit::commit` and `Edit::reset` they
+leave the drag's gestures open, as described under Gestures; a binding
+of several params commits each in one `Edit::group`.
+
+`dragging()` is true from `Begin` to `End`. A binding whose meaning
+depends on another param, such as a mode switch, reads it only while
+`dragging()` is false, so a drag keeps the meaning it began with.
+
 ### Dimmed controls
 
 A dimmed control still works: it takes input and edits its param as
