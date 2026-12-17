@@ -54,4 +54,4 @@ pub use silkscreen_model::{
 pub use table::{Cell, Choose, Column, Row, Table};
 pub use textfield::TextField;
 pub use theme::Theme;
-pub use widget::EditorWidget;
+pub use widget::{EditorWidget, GainReductionBar, GenerationTracker};

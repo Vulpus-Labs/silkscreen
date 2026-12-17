@@ -419,6 +419,18 @@ triggers its own way), `meter_reading(control)`, `engine_values()` and
 `engine_frame()` (the latest complete frame; its generation moves on
 with each new one).
 
+A widget that keeps the generation it last saw can use
+`GenerationTracker`: `is_new(generation)` says whether it differs from
+the last and remembers it; the first call is always new. The built-in
+scope and meter use it. `GainReductionBar::new(slot)` is a ready
+`EditorWidget` for a compressor's gain-reduction bar: engine value `slot`
+holds the gain in dB (zero or negative), and the bar fills its control's
+rect from the top, rising at once and falling at `release_db_per_s` on
+the view's clock (`range_db` fills it; `color` sets the fill). It repaints
+when the depth drawn would move by about 0.05 dB, so a slow fall reaches
+the screen and settles at empty. A segmented meter fed from a meter slot
+is a different drawing and stays in the plugin.
+
 `LevelCommand` also reads the engine meters: its press sets a gain param
 so meter `n`'s latest peak, measured before that gain, lands at a target
 dBFS (`EditorState::match_level`). It declines below −60 dBFS or without

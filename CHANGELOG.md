@@ -21,6 +21,11 @@ the latest tag, so a breaking change fails until the version is raised.
 - `EngineEvent::deliver(engine)` hands an event to the `Engine` hook it
   names, and is the one place that mapping lives; the CLAP processor and
   `EngineSide::apply_ui` both use it (0036).
+- `GenerationTracker` remembers the last generation of a telemetry feed a
+  widget saw (`is_new(generation)`); the scope, meter and widgets example
+  use it. `GainReductionBar` is an `EditorWidget` for a compressor's
+  gain-reduction bar read from an engine value, with a range, release
+  rate and colour (0040).
 
 ### Fixed
 

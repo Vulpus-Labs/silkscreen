@@ -198,20 +198,19 @@ pub struct Curve {
     decay: f32,
     marker: f32,
     /// The engine values' generation last read.
-    seen: Option<u64>,
+    seen: silkscreen::GenerationTracker,
 }
 
 impl silkscreen::EditorWidget for Curve {
     fn update(&mut self, state: &EditorState) -> bool {
         let (values, generation) = state.engine_values();
-        let marker = if self.seen == Some(generation) {
-            self.marker
-        } else {
-            self.seen = Some(generation);
+        let marker = if self.seen.is_new(generation) {
             values[0]
+        } else {
+            self.marker
         };
         let now = (state.model().get(ATTACK), state.model().get(DECAY), marker);
-        let changed = self.seen.is_none() || now != (self.attack, self.decay, self.marker);
+        let changed = now != (self.attack, self.decay, self.marker);
         (self.attack, self.decay, self.marker) = now;
         changed
     }
