@@ -38,6 +38,11 @@ the latest tag, so a breaking change fails until the version is raised.
   `value` for params by CLAP id, `run` and `run_instrument` for one block,
   and `Running` (with `Block`) for several blocks and extra output ports
   without deactivating between them (0043).
+- `silkscreen::prelude`: the names an editor crate needs to declare params,
+  bind controls and write a binding, widget or panel (`ParamSpec`, `Taper`,
+  the stock bindings, `Binding`, `Edit`, `Model`, `ControlEvent`,
+  `WidgetState`, `Layout`, `Rect` and so on). The template and examples
+  use it (0044).
 
 ### Fixed
 

@@ -362,8 +362,6 @@ impl EditorState {
         n
     }
 
-    /// Forward model events to the engine. Host-origin events are skipped:
-    /// the engine already has them (design/engine-bridge.md).
     /// Tell the engine a whole patch follows (design/engine-bridge.md), after
     /// whatever is already pending, so it can fade the old one out.
     fn mark_patch_load(&mut self) {
@@ -372,6 +370,8 @@ impl EditorState {
         self.engine_activity = true;
     }
 
+    /// Forward model events to the engine. Host-origin events are skipped:
+    /// the engine already has them (design/engine-bridge.md).
     fn flush_engine(&mut self) {
         let mut modified = false;
         for event in self.model.log().read(&mut self.engine_cursor) {
@@ -485,9 +485,6 @@ impl EditorState {
         self.pointer
     }
 
-    /// Draw `control` with the widget `make` builds, once for each view
-    /// (design/faceplates.md): a canvas control's painter, or any control drawn
-    /// the plugin's own way. Registering again replaces it.
     /// Give the editor the plugin's lock: while it says locked, the
     /// faceplate shows the Unregistered strip (design/licensing-hook.md).
     pub fn set_licence(&mut self, licence: Rc<dyn crate::Licence>) {
@@ -513,6 +510,9 @@ impl EditorState {
         self.clipboard.clone()
     }
 
+    /// Draw `control` with the widget `make` builds, once for each view
+    /// (design/faceplates.md): a canvas control's painter, or any control drawn
+    /// the plugin's own way. Registering again replaces it.
     pub fn set_widget(
         &mut self,
         control: ControlId,

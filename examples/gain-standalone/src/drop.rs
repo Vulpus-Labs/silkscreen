@@ -1,10 +1,8 @@
 //! A binding that reports files dropped on its control, then defers to
 //! the binding it wraps: proof that an OS file drop reaches a control.
 
-use silkscreen::Binding;
-use silkscreen::core::{ControlEvent, ControlSpec, DropPayload, Layout, WidgetState};
-use silkscreen::model::{Edit, Model};
-use silkscreen::{ParamIndex, ParamSpec};
+use silkscreen::core::DropPayload;
+use silkscreen::prelude::*;
 
 /// Wraps `B`, printing the paths of anything dropped on the control.
 #[derive(Debug)]

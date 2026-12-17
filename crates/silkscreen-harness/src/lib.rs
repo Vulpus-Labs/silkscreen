@@ -189,12 +189,12 @@ impl Harness {
         self.editor.state.layout().control(id).rect.center()
     }
 
-    /// Feed a raw event at the current virtual time, then step the clock.
     /// The mouse cursor a host would show now.
     pub fn cursor(&self) -> silkscreen::core::MouseCursor {
         self.editor.cursor()
     }
 
+    /// Feed a raw event at the current virtual time, then step the clock.
     pub fn raw(&mut self, kind: RawKind) -> &mut Self {
         self.editor.handle(&RawEvent::new(self.now, kind));
         self.now += Self::STEP_MS;

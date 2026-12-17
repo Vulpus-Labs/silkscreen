@@ -7,6 +7,9 @@
 //! - [`model`]: params, model, controller, bindings
 //! - [`bridge`]: the engine protocol
 //!
+//! [`prelude`] gathers the names an editor crate needs to declare params, bind
+//! controls and write a binding, widget or panel.
+//!
 //! Generated faceplate code (from `silkscreen-build`) names types through
 //! `::silkscreen::core`.
 //!
@@ -21,6 +24,7 @@ pub mod licence;
 pub mod list;
 pub mod panel;
 mod plugin;
+pub mod prelude;
 pub mod presets;
 pub mod prompt;
 pub mod random;

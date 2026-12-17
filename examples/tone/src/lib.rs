@@ -6,9 +6,7 @@
 //! The params, the editor and the engine, shared by `tone-plugin` (CLAP)
 //! and the web crates, as gain's are.
 
-use silkscreen::{
-    Binding, Editor, EditorState, EngineLink, ParamIndex, ParamKnob, ParamSpec, PluginUi,
-};
+use silkscreen::prelude::*;
 
 pub mod engine;
 pub mod held;

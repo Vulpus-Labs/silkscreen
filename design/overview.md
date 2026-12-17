@@ -68,7 +68,7 @@ Changes to this contract touch every host, so it stays small.
 | `silkscreen-text` | Runtime text: an embedded face rasterised with fontdue, cached per glyph and size. |
 | `silkscreen-bridge` | The engine side: `EngineEvent` and its 16-byte codec, the `Engine` trait, `EngineLink`, parameter slots, transports and telemetry. |
 | `silkscreen-model` | `ParamSpec`, `Model`, the event log and cursors, undo, `Controller` and the `Binding` trait with its stock bindings. |
-| `silkscreen` | The facade: `Editor`, `EditorState`, `EditorView`, panels, presets, tooltips, and re-exports of `core`, `model` and `bridge`. |
+| `silkscreen` | The facade: `Editor`, `EditorState`, `EditorView`, panels, presets, tooltips, re-exports of `core`, `model` and `bridge`, and `prelude`: the names an editor crate needs to declare params, bind controls and write a binding, widget or panel (engine types stay in `bridge`). |
 | `silkscreen-build` | Build time, from `build.rs`: renders the SVG faceplate to PNGs at each scale and generates the layout code. |
 | `silkscreen-harness` | The headless host: scripted input on a virtual clock, PNG snapshots. |
 | `silkscreen-host-native` | A baseview window, presented through a `CALayer` on macOS and softbuffer elsewhere; parented for CLAP, top-level for standalone. |

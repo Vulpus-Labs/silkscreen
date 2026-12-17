@@ -5,9 +5,7 @@
 //! PNGs and the `faceplate` module below; this file declares the params
 //! and binds each control to one.
 
-use silkscreen::{
-    Binding, Editor, EditorState, EngineLink, ParamIndex, ParamKnob, ParamSpec, PluginUi,
-};
+use silkscreen::prelude::*;
 
 pub mod engine;
 

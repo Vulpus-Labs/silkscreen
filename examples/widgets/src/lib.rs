@@ -5,12 +5,8 @@
 use silkscreen::core::EmbeddedRaster;
 use silkscreen::core::telemetry::ScopeStyle;
 use silkscreen::core::tiny_skia::Color;
-use silkscreen::model::ParamSpec;
-use silkscreen::{
-    Binding, BindingExt, Editor, EditorState, EngineLink, MemoryStore, ParamDropDown, ParamFader,
-    ParamIndex, ParamKnob, ParamRadio, ParamSelector, ParamToggle, PresetButton, PresetCommand,
-    PresetStore, TabButton, Unbound,
-};
+use silkscreen::prelude::*;
+use silkscreen::{MemoryStore, PresetStore};
 
 /// Generated from `widgets.svg` by `silkscreen-build`.
 pub mod faceplate {

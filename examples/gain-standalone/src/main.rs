@@ -19,7 +19,7 @@ mod drop;
 use gain::engine::GainEngine;
 use silkscreen::bridge::bridge;
 use silkscreen::core::EmbeddedRaster;
-use silkscreen::{Binding, Editor, EditorState, EngineLink, ParamKnob};
+use silkscreen::prelude::*;
 use silkscreen_cpal::Source;
 use silkscreen_host_native::{WindowOptions, run_standalone};
 
