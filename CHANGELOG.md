@@ -11,44 +11,57 @@ the latest tag, so a breaking change fails until the version is raised.
 
 ## Unreleased
 
+## 0.6.1 (2026-12-17)
+
+Additions and fixes: no plugin needs a code change, though one with
+`Taper::BipolarExp` knobs re-blesses its snapshots. Each addition says what
+hand-written code it replaces.
+
 ### Added
 
 - `Edit::commit(p, plain)` and `Edit::commit_normalized(p, normalized)`
-  set a param as one complete gesture (`begin`, `set`, `end`), for a
-  click, a wheel step or a menu choice. Inside an open gesture on `p`
-  they only set the value. silkscreen's bindings, table, drop-down and
-  preset page use them (0038).
+  set a param as one complete gesture, for a click, a wheel step or a menu
+  choice. Inside an open gesture on `p` they only set the value.
+  silkscreen's own bindings, table, drop-down and preset page use them.
+  Replaces: a `begin`, `set`, `end` helper in the plugin (0038).
 - `EngineEvent::deliver(engine)` hands an event to the `Engine` hook it
-  names, and is the one place that mapping lives; the CLAP processor and
-  `EngineSide::apply_ui` both use it (0036).
+  names. The CLAP processor and `EngineSide::apply_ui` both use it.
+  Replaces: a host's own `match` from event to hook (0036).
 - `GenerationTracker` remembers the last generation of a telemetry feed a
-  widget saw (`is_new(generation)`); the scope, meter and widgets example
-  use it. `GainReductionBar` is an `EditorWidget` for a compressor's
-  gain-reduction bar read from an engine value, with a range, release
-  rate and colour (0040).
+  widget saw, and `is_new(generation)` says whether there is another.
+  Replaces: a `last_generation` field and its comparison in each widget
+  (0040).
+- `GainReductionBar` is an `EditorWidget` for a compressor's
+  gain-reduction bar, read from an engine value, with a range, release
+  rate and colour. Replaces: a plugin's own bar widget with its fall
+  timing (0040).
 - `ParamPick` sets a stepped param to one position on a click and is lit
-  while it is there, optionally returning to another position when
-  clicked while lit; `ActionButton` sends `UiRequest::Action` on a press,
-  with another value under Shift and its own tooltip text (0041).
+  while it is there; `return_to` gives a position to go back to when it is
+  clicked while lit. Replaces: a `from_fn` binding for each such key
+  (0041).
+- `ActionButton` sends `UiRequest::Action` on a press, with another value
+  under Shift and its own tooltip text. Replaces: a `Binding` written for
+  an audition or trigger key (0041).
 - `panel::centred(size, window)` and `panel::beside(control, size,
   window)` place a panel of fixed size, and `List::beside(control, width,
   rows, window)` a list shrunk to the whole rows that fit, below the
-  control or above it. The drop-down and the dialogs use them (0042).
+  control or above it. Replaces: a plugin's own arithmetic for centring a
+  dialog or choosing the side a list opens on (0042).
 - `silkscreen_clap::test_host` runs audio: `param`, `param_events` and
   `value` for params by CLAP id, `run` and `run_instrument` for one block,
   and `Running` (with `Block`) for several blocks and extra output ports
-  without deactivating between them (0043).
+  without deactivating between them. Replaces: the port, buffer and event
+  set-up in a plugin's `tests/common` module (0043).
 - `silkscreen::prelude`: the names an editor crate needs to declare params,
-  bind controls and write a binding, widget or panel (`ParamSpec`, `Taper`,
-  the stock bindings, `Binding`, `Edit`, `Model`, `ControlEvent`,
-  `WidgetState`, `Layout`, `Rect` and so on). The template and examples
-  use it (0044).
+  bind controls and write a binding, widget or panel. The template and
+  examples use it. Replaces: imports from `silkscreen`, `silkscreen::core`
+  and `silkscreen::model` in each file (0044).
 - `Travel` holds a knob's or fader's drag, fine drag, click to jump,
   wheel and reset, and tells its binding what to do as a `Move` (`Begin`,
-  `Set`, `End`, `Commit`, `Reset`), so a custom binding supplies only
-  what a position means; `hold` keeps a drag at a limit the binding
-  stopped at. `ParamKnob`, `ParamFader` and `SyncedKnob` are built on it,
-  and both names are in the prelude (0039).
+  `Set`, `End`, `Commit`, `Reset`); `hold` keeps a drag at a limit the
+  binding stopped at. `ParamKnob`, `ParamFader` and `SyncedKnob` are built
+  on it. Replaces: the drag arithmetic copied into a binding that changes
+  only what a position means, as a knob that lands on notes (0039).
 
 ### Fixed
 

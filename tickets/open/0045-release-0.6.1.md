@@ -13,10 +13,10 @@ Release the fixes and additions of E003.
 
 ## Acceptance criteria
 
-- [ ] `cargo semver-checks` passes against v0.6.0 as a patch release.
-- [ ] vxn-3 builds and passes its tests against this checkout, through its
+- [x] `cargo semver-checks` passes against v0.6.0 as a patch release.
+- [x] vxn-3 builds and passes its tests against this checkout, through its
       `[patch]` section, before the tag.
-- [ ] CHANGELOG lists each addition with the hand-written code it
+- [x] CHANGELOG lists each addition with the hand-written code it
       replaces.
 - [ ] Tagged and pushed, as CLAUDE.md describes.
 
@@ -24,3 +24,11 @@ Release the fixes and additions of E003.
 
 In 0.x cargo treats 0.6.1 as compatible with 0.6.0, so nothing here may
 break. If a ticket turns out to need a break, move it to 0.7.0.
+
+Prepared 2026-12-17: the version is 0.6.1 and the changelog is dated.
+vxn-3 (at `0c22e00`) passes its tests, with no snapshot changed, and its
+lints on this tree, and its CLAP and VST3 bundle passes Steinberg's
+validator. Uncommenting vxn-3's `[patch]` isn't enough for that when the
+version has been raised: its `Cargo.lock` keeps the tagged release, with
+a warning that the patch was not used, until `cargo update` is run on
+the silkscreen crates. What remains is the tag and the push.
