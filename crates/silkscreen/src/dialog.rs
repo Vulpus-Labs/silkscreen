@@ -191,9 +191,7 @@ fn button(
 
 /// `w` × `h` centred over `over`, kept inside `window`.
 pub(crate) fn centred_over(over: Rect, w: f32, h: f32, window: Size) -> Rect {
-    let x = (over.center().x - w / 2.0).clamp(2.0, (window.w - 2.0 - w).max(2.0));
-    let y = (over.center().y - h / 2.0).clamp(2.0, (window.h - 2.0 - h).max(2.0));
-    Rect::new(x.round(), y.round(), w, h)
+    crate::panel::centred_on(over.center(), Size::new(w, h), window)
 }
 
 type Act = Box<dyn FnMut(&mut EditorState) -> Reply>;
@@ -655,12 +653,7 @@ impl Unlock {
     /// The dialog centred on a faceplate of `size`.
     pub fn centred(size: Size) -> Self {
         let (w, h) = Self::SIZE;
-        Self::new(centred_over(
-            Rect::new(0.0, 0.0, size.w, size.h),
-            w,
-            h,
-            size,
-        ))
+        Self::new(crate::panel::centred(Size::new(w, h), size))
     }
 
     /// The code as it stands.

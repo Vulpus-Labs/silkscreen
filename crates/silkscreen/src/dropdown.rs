@@ -7,16 +7,12 @@ use silkscreen_model::ParamIndex;
 use silkscreen_text::Style;
 
 use crate::EditorState;
-use crate::list::{List, ROW_H};
+use crate::list::List;
 use crate::panel::Reply;
 use crate::theme::{TEXT_SIZE, color, over, theme};
 use crate::tooltip::Lettering;
 
 const PAD_X: f32 = 6.0;
-/// Between the field and its list.
-const GAP: f32 = 2.0;
-/// The list's padding and border, above and below its rows.
-const LIST_CHROME: f32 = 6.0;
 /// Rows a list shows at most before it scrolls.
 const MAX_ROWS: usize = 12;
 
@@ -106,20 +102,10 @@ pub(crate) fn menu(state: &EditorState, control: ControlId, param: ParamIndex, s
         })
         .fold(0.0_f32, f32::max);
     let w = field.w.max(widest + 2.0 * 8.0 + 10.0).min(window.w - 4.0);
-    let rows = labels.len().clamp(1, MAX_ROWS) as f32;
-    let below = window.h - 2.0 - (field.bottom() + GAP);
-    let above = field.y - GAP - 2.0;
-    let fit = |space: f32| ((space - LIST_CHROME) / ROW_H).floor().clamp(1.0, rows);
-    let (h, y) = if fit(below) >= rows.min(4.0) || below >= above {
-        let h = fit(below) * ROW_H + LIST_CHROME;
-        (h, field.bottom() + GAP)
-    } else {
-        let h = fit(above) * ROW_H + LIST_CHROME;
-        (h, field.y - GAP - h)
-    };
-    let x = field.x.min(window.w - 2.0 - w).max(2.0);
+    let rows = labels.len().clamp(1, MAX_ROWS);
+    let rect = List::beside(field, w, rows, window);
     let current = state.model().get(param).round() as usize;
-    List::new(Rect::new(x, y, w, h), labels, move |i, state| {
+    List::new(rect, labels, move |i, state| {
         state.edit(|e| {
             e.commit(param, i as f32);
         });

@@ -3,16 +3,18 @@
 //! base of drop-downs, the preset browser and the mod matrix's pickers.
 
 use silkscreen_core::tiny_skia::{FillRule, Paint, PixmapMut, Rect as SkRect, Stroke, Transform};
-use silkscreen_core::{Key, MouseCursor, Point, RawKind, Rect};
+use silkscreen_core::{Key, MouseCursor, Point, RawKind, Rect, Size};
 use silkscreen_text::Style;
 
 use crate::EditorState;
-use crate::panel::{Panel, Reply};
+use crate::panel::{self, Panel, Reply};
 use crate::theme::{RADIUS, Rgba, TEXT_SIZE, color, rounded, theme};
 use crate::tooltip::Lettering;
 
 /// Row height, in logical units.
 pub const ROW_H: f32 = 18.0;
+/// A list's padding and border, above and below its rows.
+const CHROME: f32 = 6.0;
 const PAD_X: f32 = 8.0;
 /// Inside the border, above the first row and below the last.
 const PAD_Y: f32 = 2.0;
@@ -96,6 +98,22 @@ impl std::fmt::Debug for List {
 }
 
 impl List {
+    /// The rect for a list of `rows` rows, `width` wide, opened beside
+    /// `control` as a drop-down's is: it shrinks to the whole rows that
+    /// fit, goes below the control if at least `min(rows, 4)` fit there
+    /// (or there is no less room below than above), and otherwise above.
+    /// Its left edge is the control's, kept 2 units inside `window`.
+    /// There is always room for one row. It shows as many rows as fit, so
+    /// cap `rows` at the most the list should ever show.
+    #[must_use]
+    pub fn beside(control: Rect, width: f32, rows: usize, window: Size) -> Rect {
+        let rows = rows.max(1) as f32;
+        panel::stack(control, width, window, |space| {
+            let fit = ((space - CHROME) / ROW_H).floor().clamp(1.0, rows);
+            (fit * ROW_H + CHROME, fit >= rows.min(4.0))
+        })
+    }
+
     pub fn new(
         rect: Rect,
         items: Vec<String>,

@@ -63,6 +63,20 @@ and below any tooltip.
   host unless the top panel takes text, so a DAW's shortcuts keep working
   while the editor is open.
 
+Where a panel opens is arithmetic the crate does once, in
+`silkscreen::panel`. `centred(size, window)` centres a panel in the
+window, 2 units inside its edges and rounded to whole units.
+`beside(control, size, window)` opens one below a control, or above it
+when there is no room, 2 units from it and kept 2 units inside the
+window. `List::beside(control, width, rows, window)` does the same for a
+list, shrunk to the whole rows that fit: below when at least
+`min(rows, 4)` fit there or there is no less room below than above,
+else above. The drop-down uses it; a plugin that opens its own `List`
+from a control should too. The dialogs use `centred`. The browser
+(`PresetBrowser::centred`, shrunk to fit with an 8-unit margin) and the
+table's cell menus (1 unit from the cell, below only when every row
+fits) keep their own margins.
+
 silkscreen's own panels include `List`, `Table`, the preset browser
 (`PresetBrowser`) and the dialogs in `silkscreen::dialog`: `Confirm`,
 `SaveAs`, and `Unlock` (see [licensing-hook.md](licensing-hook.md)).

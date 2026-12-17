@@ -30,6 +30,10 @@ the latest tag, so a breaking change fails until the version is raised.
   while it is there, optionally returning to another position when
   clicked while lit; `ActionButton` sends `UiRequest::Action` on a press,
   with another value under Shift and its own tooltip text (0041).
+- `panel::centred(size, window)` and `panel::beside(control, size,
+  window)` place a panel of fixed size, and `List::beside(control, width,
+  rows, window)` a list shrunk to the whole rows that fit, below the
+  control or above it. The drop-down and the dialogs use them (0042).
 
 ### Fixed
 
