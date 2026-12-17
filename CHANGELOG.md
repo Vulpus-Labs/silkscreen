@@ -26,6 +26,10 @@ the latest tag, so a breaking change fails until the version is raised.
   use it. `GainReductionBar` is an `EditorWidget` for a compressor's
   gain-reduction bar read from an engine value, with a range, release
   rate and colour (0040).
+- `ParamPick` sets a stepped param to one position on a click and is lit
+  while it is there, optionally returning to another position when
+  clicked while lit; `ActionButton` sends `UiRequest::Action` on a press,
+  with another value under Shift and its own tooltip text (0041).
 
 ### Fixed
 

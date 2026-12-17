@@ -15,9 +15,9 @@ pub mod preset;
 mod undo;
 
 pub use binding::{
-    Binding, BindingExt, Described, Dimmed, LearnButton, LevelCommand, PanelButton, ParamDropDown,
-    ParamFader, ParamKnob, ParamRadio, ParamSelector, ParamToggle, PresetAction, PresetButton,
-    PresetCommand, SyncedKnob, TabButton, Unbound, preset_arrow_w,
+    ActionButton, Binding, BindingExt, Described, Dimmed, LearnButton, LevelCommand, PanelButton,
+    ParamDropDown, ParamFader, ParamKnob, ParamPick, ParamRadio, ParamSelector, ParamToggle,
+    PresetAction, PresetButton, PresetCommand, SyncedKnob, TabButton, Unbound, preset_arrow_w,
 };
 pub use controller::{Controller, HostEvent};
 pub use log::{Cursor, EventLog, ModelEvent, Origin};

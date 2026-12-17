@@ -1488,6 +1488,202 @@ impl Binding for ParamRadio {
     }
 }
 
+/// A key that picks one position of a stepped param: a click sets the param
+/// to `position`, and the key is lit while the param is there. A row of
+/// such keys, one per position, is a radio group drawn as buttons.
+///
+/// Clicking a key that is already lit changes nothing and makes no gesture
+/// (as [`ParamRadio`] does), unless [`return_to`](Self::return_to) names a
+/// position to fall back to: then it sets that, for a solo-like key that
+/// clicks off again. `attach` checks that the control is a button or a
+/// toggle, that the param is stepped, and that both positions exist.
+#[derive(Clone, Debug)]
+pub struct ParamPick {
+    param: [ParamIndex; 1],
+    position: u16,
+    off: Option<u16>,
+}
+
+impl ParamPick {
+    /// A key that sets `param` to `position`.
+    pub fn new(param: ParamIndex, position: u16) -> Self {
+        Self {
+            param: [param],
+            position,
+            off: None,
+        }
+    }
+
+    /// Pressed while lit, set the param to `position` instead of leaving
+    /// it, so the key clicks on and off.
+    #[must_use]
+    pub fn return_to(mut self, position: u16) -> Self {
+        self.off = Some(position);
+        self
+    }
+
+    pub fn param(&self) -> ParamIndex {
+        self.param[0]
+    }
+}
+
+impl Binding for ParamPick {
+    fn on_event(&mut self, event: &ControlEvent, edit: &mut Edit<'_>) {
+        if let ControlEvent::Click { .. } = event {
+            let p = self.param();
+            let here = edit.get(p) == f32::from(self.position);
+            match (here, self.off) {
+                (false, _) => edit.commit(p, f32::from(self.position)),
+                (true, Some(off)) => edit.commit(p, f32::from(off)),
+                (true, None) => {}
+            }
+        }
+    }
+
+    fn display(&self, model: &Model) -> WidgetState {
+        let on = model.get(self.param()) == f32::from(self.position);
+        WidgetState::stepped(if on { 1.0 } else { 0.0 }, 2)
+    }
+
+    fn params(&self) -> &[ParamIndex] {
+        &self.param
+    }
+
+    fn attach(
+        &mut self,
+        control: &ControlSpec,
+        specs: &[ParamSpec],
+        _layout: &Layout,
+    ) -> Result<(), String> {
+        let spec = spec_of(specs, self.param())?;
+        if !matches!(control.kind, ControlKind::Toggle | ControlKind::Button) {
+            return Err(format!(
+                "is a {} but is bound with ParamPick, which drives buttons and toggles. \
+                 Use the {}'s own binding",
+                control.kind.as_str(),
+                control.kind.as_str()
+            ));
+        }
+        let ParamKind::Stepped { labels } = spec.kind else {
+            return Err(format!(
+                "uses ParamPick on param \"{}\", which is not stepped. Make it \
+                 ParamSpec::stepped(..) with a label for each position the keys pick; \
+                 for an on/off param use ParamToggle",
+                spec.name
+            ));
+        };
+        let check = |what: &str, position: u16| {
+            if usize::from(position) < labels.len() {
+                return Ok(());
+            }
+            let list = if labels.len() <= 8 {
+                let quoted: Vec<String> = labels.iter().map(|l| format!("\"{l}\"")).collect();
+                format!(" ({})", quoted.join(", "))
+            } else {
+                String::new()
+            };
+            Err(format!(
+                "picks {what} {position} of param \"{}\", which has {} positions{list}, \
+                 numbered from 0. Pick a position below {}",
+                spec.name,
+                labels.len(),
+                labels.len()
+            ))
+        };
+        check("position", self.position)?;
+        if let Some(off) = self.off {
+            check("return position", off)?;
+        }
+        Ok(())
+    }
+}
+
+/// A key that sends the engine a momentary command on press
+/// (`UiRequest::Action`, `Engine::action(id, value)`): an audition key, say.
+/// Nothing is set, saved, automated or undone. It acts on a press of any
+/// mouse button, not a click, so it is quick; with
+/// [`shift_value`](Self::shift_value) a press with Shift held sends another
+/// value, for an accented hit.
+///
+/// The tooltip is the text given to [`tooltip`](Self::tooltip), so it can
+/// name what this key plays; without one the control has none.
+#[derive(Clone, Debug)]
+pub struct ActionButton {
+    id: u16,
+    value: f32,
+    shift_value: Option<f32>,
+    tooltip: Option<String>,
+}
+
+impl ActionButton {
+    /// A key that sends action `id` with `value`.
+    pub fn new(id: u16, value: f32) -> Self {
+        Self {
+            id,
+            value,
+            shift_value: None,
+            tooltip: None,
+        }
+    }
+
+    /// Send `value` instead when Shift is held.
+    #[must_use]
+    pub fn shift_value(mut self, value: f32) -> Self {
+        self.shift_value = Some(value);
+        self
+    }
+
+    /// The tooltip, e.g. "Play KICK; Shift-click accented".
+    #[must_use]
+    pub fn tooltip(mut self, text: impl Into<String>) -> Self {
+        self.tooltip = Some(text.into());
+        self
+    }
+}
+
+impl Binding for ActionButton {
+    fn on_event(&mut self, event: &ControlEvent, edit: &mut Edit<'_>) {
+        if let ControlEvent::Press { mods, .. } = event {
+            let value = match self.shift_value {
+                Some(shifted) if mods.shift => shifted,
+                _ => self.value,
+            };
+            edit.request(crate::model::UiRequest::Action { id: self.id, value });
+        }
+    }
+
+    fn display(&self, _: &Model) -> WidgetState {
+        WidgetState::default()
+    }
+
+    /// None: the key sends a request, not a param change.
+    fn params(&self) -> &[ParamIndex] {
+        &[]
+    }
+
+    fn describe(&self, _: &Model) -> Option<String> {
+        self.tooltip.clone()
+    }
+
+    fn attach(
+        &mut self,
+        control: &ControlSpec,
+        _specs: &[ParamSpec],
+        _layout: &Layout,
+    ) -> Result<(), String> {
+        if matches!(control.kind, ControlKind::Action | ControlKind::Button) {
+            Ok(())
+        } else {
+            Err(format!(
+                "is a {} but is bound with ActionButton, which drives keys (action.<name>, \
+                 button.<name>). Use the {}'s own binding",
+                control.kind.as_str(),
+                control.kind.as_str()
+            ))
+        }
+    }
+}
+
 /// A binding built from closures, for custom behaviour.
 pub struct FnBinding<E, D> {
     params: Vec<ParamIndex>,

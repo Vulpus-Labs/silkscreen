@@ -296,6 +296,8 @@ the bindings in `ControlId` order for `EditorState::new`.
 | `ParamSelector` | selector, or a three-position toggle | Stepped | Drag snaps between detents; a click picks the nearest position; wheel steps one |
 | `ParamToggle` | toggle, button | Toggle | A click flips it, as one gesture |
 | `ParamRadio` | `radio.<group>.<n>` | Stepped | A click sets the group's param to `n` |
+| `ParamPick` | button, toggle | Stepped | A click sets the param to one position and the key is lit while it is there; clicking while lit does nothing, or with `.return_to(p)` sets position `p` (a solo key). `attach` checks the param is stepped and both positions exist |
+| `ActionButton` | action, button | none | A press of any mouse button sends `UiRequest::Action { id, value }`, with another value if Shift is held (`.shift_value(v)`); `.tooltip(text)` sets its per-control tooltip. Nothing is set or undone |
 | `ParamDropDown` | dropdown | Stepped | A click asks for a menu of the choices; choosing commits one gesture; wheel steps |
 | `SyncedKnob` | knob | Continuous time, Stepped division, Toggle sync | Drives the free time param, or with sync on, the division param, stepping shortest to longest; a drag stays with the param it began on |
 | `PanelButton` | button or action | none (reads any) | Opens the plugin's panel for the control; its lamp lights while a predicate holds |
