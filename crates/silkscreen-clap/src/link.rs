@@ -8,9 +8,6 @@ use clack_plugin::utils::Cookie;
 use silkscreen::ParamSpec;
 use silkscreen::bridge::{EngineEnd, EngineEvent};
 
-/// Page groups whose shown page a [`Link`] remembers.
-pub(crate) const SHOWN_GROUPS: usize = 8;
-
 /// The engine end of the bridge, which host gestures are open, and the
 /// page each group last showed. Owned by the main thread while inactive
 /// and by the processor while active, so all travel together.
@@ -21,16 +18,20 @@ pub(crate) struct Link {
     /// Each group's last shown page, for an engine made after the editor
     /// said so: one made at a re-activation, or one activated after a
     /// `Shown` the inactive plugin drained with no engine to tell.
-    shown: [Option<u16>; SHOWN_GROUPS],
+    /// One slot per page group in the layout; an event for a group past
+    /// the end is ignored.
+    shown: Box<[Option<u16>]>,
 }
 
 impl Link {
-    pub fn new(end: EngineEnd) -> Self {
+    /// A link remembering the shown page of `page_groups` groups. Allocates,
+    /// so it is made on the main thread.
+    pub fn new(end: EngineEnd, page_groups: usize) -> Self {
         let open = vec![false; end.param_count()].into_boxed_slice();
         Self {
             end,
             open,
-            shown: [None; SHOWN_GROUPS],
+            shown: vec![None; page_groups].into_boxed_slice(),
         }
     }
 
@@ -166,7 +167,7 @@ mod tests {
     #[test]
     fn a_patch_load_reaches_the_engine_first_and_not_the_host() {
         let (mut ui, end) = bridge(&[0.0, 0.0], 64);
-        let mut link = Link::new(end);
+        let mut link = Link::new(end, 3);
         ui.load(&[0.25, 0.5]);
         let mut seen = Vec::new();
         assert!(run_all(&mut link, &mut |e| seen.push(e)).is_empty());
@@ -194,7 +195,7 @@ mod tests {
     #[test]
     fn ui_gestures_become_host_events_with_stable_ids() {
         let (mut ui, end) = bridge(&[0.0, 0.0], 64);
-        let mut link = Link::new(end);
+        let mut link = Link::new(end, 3);
         ui.send(EngineEvent::GestureBegin { index: B });
         ui.send(EngineEvent::ParamValue {
             index: B,
@@ -216,7 +217,7 @@ mod tests {
     #[test]
     fn gestures_are_balanced() {
         let (mut ui, end) = bridge(&[0.0, 0.0], 64);
-        let mut link = Link::new(end);
+        let mut link = Link::new(end, 3);
         ui.send(EngineEvent::GestureEnd { index: A }); // stray end: dropped
         ui.send(EngineEvent::GestureBegin { index: A });
         ui.send(EngineEvent::GestureBegin { index: A }); // repeat: dropped
@@ -229,7 +230,7 @@ mod tests {
     #[test]
     fn a_load_reaches_the_engine_but_not_the_host() {
         let (mut ui, end) = bridge(&[0.0, 0.0], 64);
-        let mut link = Link::new(end);
+        let mut link = Link::new(end, 3);
         ui.send(EngineEvent::GestureBegin { index: A });
         let mut applied = Vec::new();
         assert_eq!(run(&mut link, &mut applied), ["B100"]);
@@ -248,7 +249,7 @@ mod tests {
     #[test]
     fn a_resync_closes_open_gestures() {
         let (mut ui, end) = bridge(&[0.0, 0.0], 4);
-        let mut link = Link::new(end);
+        let mut link = Link::new(end, 3);
         ui.send(EngineEvent::GestureBegin { index: A });
         let mut applied = Vec::new();
         assert_eq!(run(&mut link, &mut applied), ["B100"]);
@@ -274,7 +275,7 @@ mod tests {
     #[test]
     fn the_shown_page_goes_to_the_engine_not_the_host() {
         let (mut ui, end) = bridge(&[0.0, 0.0], 64);
-        let mut link = Link::new(end);
+        let mut link = Link::new(end, 3);
         ui.send(EngineEvent::Shown { group: 0, page: 1 });
         let mut out = EventBuffer::new();
         let mut seen = Vec::new();
@@ -289,14 +290,11 @@ mod tests {
     #[test]
     fn the_last_shown_page_replays_to_a_new_engine() {
         let (mut ui, end) = bridge(&[0.0, 0.0], 64);
-        let mut link = Link::new(end);
+        let mut link = Link::new(end, 3);
         ui.send(EngineEvent::Shown { group: 0, page: 1 });
         ui.send(EngineEvent::Shown { group: 2, page: 4 });
         ui.send(EngineEvent::Shown { group: 0, page: 2 });
-        ui.send(EngineEvent::Shown {
-            group: SHOWN_GROUPS as u16,
-            page: 9,
-        });
+        ui.send(EngineEvent::Shown { group: 3, page: 9 });
         let mut out = EventBuffer::new();
         // Inactive: drained with no engine to tell.
         link.ui_to_host(&SPECS, &mut out.as_output(), |_| {});
@@ -305,7 +303,32 @@ mod tests {
         assert_eq!(
             replayed,
             [(0, 2), (2, 4)],
-            "groups past the table aren't kept"
+            "a group past the link's count isn't kept"
         );
+    }
+
+    /// Every group the layout has is remembered, however many: the memory
+    /// is sized from the layout, not fixed.
+    #[test]
+    fn more_than_eight_groups_replay_in_full() {
+        const GROUPS: u16 = 20;
+        let (mut ui, end) = bridge(&[0.0, 0.0], 64);
+        let mut link = Link::new(end, usize::from(GROUPS));
+        for group in 0..GROUPS {
+            ui.send(EngineEvent::Shown {
+                group,
+                page: group + 1,
+            });
+        }
+        ui.send(EngineEvent::Shown {
+            group: GROUPS,
+            page: 99,
+        });
+        let mut out = EventBuffer::new();
+        link.ui_to_host(&SPECS, &mut out.as_output(), |_| {});
+        let mut replayed = Vec::new();
+        link.replay_shown(|group, page| replayed.push((group, page)));
+        let expected: Vec<(u16, u16)> = (0..GROUPS).map(|g| (g, g + 1)).collect();
+        assert_eq!(replayed, expected);
     }
 }

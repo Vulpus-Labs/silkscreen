@@ -450,7 +450,10 @@ The shown page is view state. It is never a param, never saved with a
 preset, never sent to the host as automation and never undone. A resync
 doesn't repeat it: the engine keeps the last page it heard of until the
 next change. The CLAP layer remembers the last page per group and
-replays it to an engine created at a later activation.
+replays it to an engine created at a later activation, for every
+group the layout has: its memory is sized from the layout when the link
+is made on the main thread. An event for a group the layout lacks is
+ignored.
 
 In tests, `silkscreen-harness` fills the telemetry block with
 `Harness::output`, `engine_meter`, `engine_value` and `engine_frame`

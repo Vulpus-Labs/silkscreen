@@ -218,10 +218,14 @@ impl<P: SilkscreenPlugin> DefaultPluginFactory for Clap<P> {
         let defaults: Vec<f32> = P::UI.specs.iter().map(|s| s.default).collect();
         let (ui, engine_end) =
             bridge_with_frame(&defaults, silkscreen::bridge::RING_CAPACITY, P::UI.frame);
+        // The state sends each group's `Shown` into the ring as it is made;
+        // the link drains them later, so making it second loses nothing.
+        let state = editor_state::<P>(Box::new(ui));
+        let page_groups = state.layout().pages.len();
         Ok(MainThread {
             host,
             shared,
-            state: Rc::new(RefCell::new(editor_state::<P>(Box::new(ui)))),
+            state: Rc::new(RefCell::new(state)),
             gui: None,
             timer: None,
             host_scale: 1.0,
@@ -229,7 +233,7 @@ impl<P: SilkscreenPlugin> DefaultPluginFactory for Clap<P> {
             host_changes: 0,
             ticks: 0,
             badge_from: None,
-            link: Some(Link::new(engine_end)),
+            link: Some(Link::new(engine_end, page_groups)),
             _plugin: PhantomData,
         })
     }

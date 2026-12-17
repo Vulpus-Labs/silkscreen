@@ -24,6 +24,8 @@ the latest tag, so a breaking change fails until the version is raised.
 
 ### Fixed
 
+- The CLAP link remembers the shown page of every page group, not the
+  first eight, so an engine made at re-activation is told them all (0037).
 - A knob on a `Taper::BipolarExp` param fills its arc from the centre, as
   one on `Taper::Bipolar` does; it filled from the low end. Plugins with
   such knobs re-bless their snapshots (0035).
