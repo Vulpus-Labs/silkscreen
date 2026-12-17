@@ -28,7 +28,7 @@ A spike on 2026-12-16 built vxn-3 this way by hand, for arm64. It passed
       ASCII characters, fails before building and names the key. So does
       a manufacturer code with no upper-case letter, since Apple reserves
       those.
-- [ ] `--universal`, `--sign`, `--notarize` and `--install` apply to the
+- [x] `--universal`, `--sign`, `--notarize` and `--install` apply to the
       `.component` as they do to the `.vst3`. It installs to
       `~/Library/Audio/Plug-Ins/Components`.
 - [x] `--validate` with `--au` runs `auval -v <type> <subtype>
@@ -110,4 +110,11 @@ target_link_libraries(plugin_au-build-helper PRIVATE "-framework AppKit")
   every crate is now at 0.6.0.
 - CI run 49924948930: `gain-plugin` bundled, installed and passed by
   `auval` on macOS 15. Released in 0.6.0.
-- To do: signing with a Developer ID, and `--notarize`.
+
+## Close-out (2026-12-17)
+
+`--au` landed in 0.6.0, as the criteria describe, with codes limited to
+letters and digits. vxn-3's release workflow (its run 49936679065) built
+a universal `.component`, signed it with a Developer ID and had it
+notarized and stapled; Gatekeeper accepts it and `auval` passes the
+installed copy. Behaviour in hosts is checked under vxn-3's 0076.
