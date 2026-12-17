@@ -1,3 +1,5 @@
+use crate::Engine;
+
 /// Dense index of a parameter in the editor's `ParamSpec` table. Mapping to
 /// stable host ids (e.g. CLAP param ids) happens at the host boundary.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -70,5 +72,84 @@ impl EngineEvent {
             | EngineEvent::GestureEnd { index } => Some(index),
             EngineEvent::Shown { .. } | EngineEvent::PatchLoad | EngineEvent::Action { .. } => None,
         }
+    }
+
+    /// Hand the event to `engine`: the one place that says which
+    /// [`Engine`] hook each event calls. `ParamValue` calls `set_param`,
+    /// `Shown` `shown`, `PatchLoad` `patch_load` and `Action` `action`.
+    /// Gesture brackets call nothing: they are for the host's automation,
+    /// not the engine. Hosts call this for each event they drain; it
+    /// allocates nothing and takes no lock, so it is safe on the audio
+    /// thread. The match names every variant, so a new event fails to
+    /// compile until it is handled here.
+    pub fn deliver<E: Engine + ?Sized>(self, engine: &mut E) {
+        match self {
+            EngineEvent::ParamValue { index, value } => engine.set_param(index, value),
+            EngineEvent::Shown { group, page } => engine.shown(group, page),
+            EngineEvent::PatchLoad => engine.patch_load(),
+            EngineEvent::Action { id, value } => engine.action(id, value),
+            EngineEvent::GestureBegin { .. } | EngineEvent::GestureEnd { .. } => {}
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Records each hook call as text.
+    #[derive(Default)]
+    struct Calls(Vec<String>);
+
+    impl Engine for Calls {
+        fn set_param(&mut self, index: ParamIndex, value: f32) {
+            self.0.push(format!("set_param {} {value}", index.0));
+        }
+        fn process(&mut self, _channels: &mut [&mut [f32]]) {}
+        fn shown(&mut self, group: u16, page: u16) {
+            self.0.push(format!("shown {group} {page}"));
+        }
+        fn patch_load(&mut self) {
+            self.0.push("patch_load".into());
+        }
+        fn action(&mut self, id: u16, value: f32) {
+            self.0.push(format!("action {id} {value}"));
+        }
+    }
+
+    #[test]
+    fn each_event_reaches_its_hook_with_its_values() {
+        let mut engine = Calls::default();
+        EngineEvent::ParamValue {
+            index: ParamIndex(3),
+            value: 0.25,
+        }
+        .deliver(&mut engine);
+        EngineEvent::Shown { group: 1, page: 2 }.deliver(&mut engine);
+        EngineEvent::PatchLoad.deliver(&mut engine);
+        EngineEvent::Action { id: 7, value: 0.5 }.deliver(&mut engine);
+        assert_eq!(
+            engine.0,
+            [
+                "set_param 3 0.25",
+                "shown 1 2",
+                "patch_load",
+                "action 7 0.5"
+            ]
+        );
+    }
+
+    #[test]
+    fn gestures_call_no_hook() {
+        let mut engine = Calls::default();
+        EngineEvent::GestureBegin {
+            index: ParamIndex(1),
+        }
+        .deliver(&mut engine);
+        EngineEvent::GestureEnd {
+            index: ParamIndex(1),
+        }
+        .deliver(&mut engine);
+        assert!(engine.0.is_empty());
     }
 }

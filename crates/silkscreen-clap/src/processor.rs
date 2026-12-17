@@ -4,7 +4,7 @@ use std::ops::Bound;
 use std::sync::atomic::Ordering;
 
 use clack_plugin::prelude::*;
-use silkscreen::bridge::{DenormalGuard, Engine, EngineEvent, EngineSide};
+use silkscreen::bridge::{DenormalGuard, Engine, EngineSide};
 
 use crate::licence::Gated;
 use crate::link::Link;
@@ -30,13 +30,7 @@ impl<P: SilkscreenPlugin> Processor<'_, P> {
     fn drain_ui(&mut self, output: &mut OutputEvents) {
         let engine = &mut self.engine;
         if let Some(link) = self.link.as_mut() {
-            link.ui_to_host(P::UI.specs, output, |event| match event {
-                EngineEvent::ParamValue { index, value } => engine.set_param(index, value),
-                EngineEvent::Shown { group, page } => engine.shown(group, page),
-                EngineEvent::PatchLoad => engine.patch_load(),
-                EngineEvent::Action { id, value } => engine.action(id, value),
-                EngineEvent::GestureBegin { .. } | EngineEvent::GestureEnd { .. } => {}
-            });
+            link.ui_to_host(P::UI.specs, output, |event| event.deliver(engine));
         }
     }
 

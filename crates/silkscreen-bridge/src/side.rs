@@ -45,8 +45,8 @@ pub trait EngineSide {
     /// UI's pending events, dropping gesture brackets: for hosts with no
     /// automation to record (standalone, the browser).
     fn apply_ui<E: Engine + ?Sized>(&mut self, engine: &mut E) {
-        self.take_load(patch_loaded(|event| deliver(engine, event)));
-        self.drain(|event| deliver(engine, event));
+        self.take_load(patch_loaded(|event| event.deliver(engine)));
+        self.drain(|event| event.deliver(engine));
     }
 }
 
@@ -60,17 +60,6 @@ pub fn patch_loaded(mut to_engine: impl FnMut(EngineEvent)) -> impl FnMut(ParamI
             to_engine(EngineEvent::PatchLoad);
         }
         to_engine(EngineEvent::ParamValue { index, value });
-    }
-}
-
-/// Hand one UI event to `engine`, dropping gesture brackets.
-fn deliver<E: Engine + ?Sized>(engine: &mut E, event: EngineEvent) {
-    match event {
-        EngineEvent::ParamValue { index, value } => engine.set_param(index, value),
-        EngineEvent::Shown { group, page } => engine.shown(group, page),
-        EngineEvent::PatchLoad => engine.patch_load(),
-        EngineEvent::Action { id, value } => engine.action(id, value),
-        EngineEvent::GestureBegin { .. } | EngineEvent::GestureEnd { .. } => {}
     }
 }
 

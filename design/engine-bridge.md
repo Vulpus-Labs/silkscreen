@@ -137,6 +137,11 @@ blocks. `EngineEnd` (native) and `SabEngine` (web) offer:
 either source), `seed(index)` (preferring a pending load's value) and
 `telemetry()` (the `TelemetryTap` for each block).
 
+`EngineEvent::deliver(engine)` is the one place that says which `Engine`
+hook each event calls (`set_param`, `shown`, `patch_load`, `action`;
+gesture brackets call none). `apply_ui` and the CLAP processor's drain
+both use it.
+
 The `EngineSide` trait collects the steps every engine host takes, so
 hosts share them: `seed_engine` sets every param from `seed` and then
 calls `Engine::reset`, which is what a host does at activation;

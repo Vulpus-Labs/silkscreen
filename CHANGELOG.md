@@ -18,6 +18,9 @@ the latest tag, so a breaking change fails until the version is raised.
   click, a wheel step or a menu choice. Inside an open gesture on `p`
   they only set the value. silkscreen's bindings, table, drop-down and
   preset page use them (0038).
+- `EngineEvent::deliver(engine)` hands an event to the `Engine` hook it
+  names, and is the one place that mapping lives; the CLAP processor and
+  `EngineSide::apply_ui` both use it (0036).
 
 ### Fixed
 
