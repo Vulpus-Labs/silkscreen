@@ -24,7 +24,8 @@ Three steps are kept apart:
   `ControlId` (see [input.md](input.md)). The `Controller` holds one
   `Binding` per control and hands the event to that control's binding.
 - **"This was changed."** The binding edits the model through an `Edit`:
-  `begin`, `set`, `set_normalized`, `end`, `reset`. Bindings hold the
+  `commit`, `commit_normalized`, `begin`, `set`, `set_normalized`, `end`,
+  `reset`. Bindings hold the
   interaction logic (drag sensitivity, Shift for fine adjustment, reset).
   Widgets only draw.
 - **"This event occurred."** Each change appends a `ModelEvent` to the
@@ -98,7 +99,16 @@ engine, which forwards them to the host (CLAP `begin_gesture` and
 - `begin` on a param whose gesture is already open is a no-op.
 - `end` without a matching `begin` is a caller bug: it asserts in debug
   builds and is ignored in release.
-- `Edit::reset(p)` is a complete gesture that sets the default.
+- `Edit::commit(p, plain)` (and `commit_normalized`) is the way to make
+  a single change, such as a click, a wheel step or a menu choice: it is
+  `begin`, `set`, `end` in one call. Write `begin` and `end` yourself
+  only when a gesture spans events (a drag) or surrounds other work.
+  - If a gesture on `p` is already open, `commit` sets the value and
+    leaves that gesture open for its opener to close.
+  - Committing the value `p` already has still sends the host a balanced
+    begin and end, with no `ParamChanged` and no undo entry between.
+  - Inside `Edit::group`, several commits are one undo step.
+- `Edit::reset(p)` is a commit of the default.
 
 ## Undo
 

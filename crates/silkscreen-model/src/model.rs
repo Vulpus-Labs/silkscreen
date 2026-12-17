@@ -322,9 +322,36 @@ impl Edit<'_> {
     /// Return `p` to its default as one complete gesture.
     pub fn reset(&mut self, p: ParamIndex) {
         let default = self.model.spec(p).default;
+        self.commit(p, default);
+    }
+
+    /// Set `p` to `plain` (clamped) as one complete gesture: `begin`,
+    /// `set`, `end`. This is the way to make a single change, such as a
+    /// click or a menu choice; use `begin` and `end` yourself only when a
+    /// gesture spans events, as a drag does.
+    ///
+    /// A user (`Origin::Ui`) commit that changes the value is one undo
+    /// step, or joins the step of an enclosing [`group`](Self::group).
+    /// Committing the value `p` already has still sends the host a
+    /// balanced begin and end, with no change and no undo step between.
+    ///
+    /// If a gesture on `p` is already open, `commit` only sets the value
+    /// and leaves that gesture open, to be closed by whoever opened it.
+    pub fn commit(&mut self, p: ParamIndex, plain: f32) {
+        if self.model.in_gesture(p) {
+            self.set(p, plain);
+            return;
+        }
         self.begin(p);
-        self.set(p, default);
+        self.set(p, plain);
         self.end(p);
+    }
+
+    /// [`commit`](Self::commit) with a normalized value, mapped through
+    /// the param's spec as in [`set_normalized`](Self::set_normalized).
+    pub fn commit_normalized(&mut self, p: ParamIndex, normalized: f32) {
+        let plain = self.model.spec(p).denormalize(normalized);
+        self.commit(p, plain);
     }
 }
 
@@ -412,6 +439,137 @@ mod tests {
             ]
         );
         assert!(!m.in_gesture(MIX));
+    }
+
+    fn begin_end(p: ParamIndex) -> [ModelEvent; 2] {
+        [
+            ModelEvent::GestureBegin {
+                param: p,
+                origin: Origin::Ui,
+            },
+            ModelEvent::GestureEnd {
+                param: p,
+                origin: Origin::Ui,
+            },
+        ]
+    }
+
+    #[test]
+    fn commit_is_one_balanced_gesture_and_one_undo_step() {
+        let mut m = Model::new(&SPECS);
+        let mut c = m.log().cursor();
+        m.edit(Origin::Ui).commit(MIX, 0.9);
+        assert_eq!(
+            drain(&m, &mut c),
+            [
+                ModelEvent::GestureBegin {
+                    param: MIX,
+                    origin: Origin::Ui
+                },
+                ModelEvent::ParamChanged {
+                    param: MIX,
+                    value: 0.9,
+                    origin: Origin::Ui
+                },
+                ModelEvent::GestureEnd {
+                    param: MIX,
+                    origin: Origin::Ui
+                },
+            ]
+        );
+        assert!(!m.in_gesture(MIX));
+        assert!(m.undo());
+        assert_eq!(m.get(MIX), 0.5);
+        assert!(!m.can_undo());
+    }
+
+    #[test]
+    fn commit_inside_an_open_gesture_leaves_it_open() {
+        let mut m = Model::new(&SPECS);
+        let mut c = m.log().cursor();
+        let mut e = m.edit(Origin::Ui);
+        e.begin(MIX);
+        e.commit(MIX, 0.7);
+        assert!(e.model().in_gesture(MIX));
+        e.commit(MIX, 0.8);
+        assert!(m.in_gesture(MIX));
+        let events = drain(&m, &mut c);
+        assert_eq!(events.len(), 3, "one begin, two changes: {events:?}");
+        assert!(matches!(events[0], ModelEvent::GestureBegin { .. }));
+        m.edit(Origin::Ui).end(MIX);
+        assert_eq!(drain(&m, &mut c), [begin_end(MIX)[1]]);
+        // The opener's gesture is one undo step spanning both commits.
+        assert!(m.undo());
+        assert_eq!(m.get(MIX), 0.5);
+        assert!(!m.can_undo());
+    }
+
+    #[test]
+    fn a_reset_during_a_drag_leaves_the_drag_to_end_its_gesture() {
+        let mut m = Model::new(&SPECS);
+        let mut c = m.log().cursor();
+        let mut e = m.edit(Origin::Ui);
+        e.begin(MIX);
+        e.set(MIX, 0.9);
+        e.reset(MIX);
+        e.set(MIX, 0.7);
+        e.end(MIX);
+        let events = drain(&m, &mut c);
+        assert_eq!(events.len(), 5, "one begin, three changes, one end");
+        assert_eq!([events[0], events[4]], begin_end(MIX));
+        assert!(m.undo());
+        assert_eq!(m.get(MIX), 0.5);
+        assert!(!m.can_undo());
+    }
+
+    #[test]
+    fn committing_the_current_value_brackets_without_a_change() {
+        let mut m = Model::new(&SPECS);
+        let mut c = m.log().cursor();
+        m.edit(Origin::Ui).commit(MIX, 0.5);
+        let committed = drain(&m, &mut c);
+        assert_eq!(committed, begin_end(MIX));
+        assert!(!m.can_undo());
+        // Exactly what begin, set, end does.
+        let mut e = m.edit(Origin::Ui);
+        e.begin(MIX);
+        e.set(MIX, 0.5);
+        e.end(MIX);
+        assert_eq!(drain(&m, &mut c), committed);
+        assert!(!m.can_undo());
+    }
+
+    #[test]
+    fn commits_in_a_group_are_one_undo_step() {
+        let mut m = Model::new(&SPECS);
+        m.edit(Origin::Ui).group(|e| {
+            e.commit(GAIN, -6.0);
+            e.commit(MIX, 0.9);
+        });
+        assert!(m.undo());
+        assert_eq!((m.get(GAIN), m.get(MIX)), (0.0, 0.5));
+        assert!(!m.can_undo());
+        assert!(m.redo());
+        assert_eq!((m.get(GAIN), m.get(MIX)), (-6.0, 0.9));
+    }
+
+    #[test]
+    fn commit_normalized_maps_through_a_stepped_and_a_tapered_spec() {
+        static WAVES: [ParamSpec; 2] = [
+            ParamSpec::stepped("Wave", &["Saw", "Square", "Pulse", "Tri", "Sine"], 0),
+            ParamSpec::new("Freq", 20.0, 20000.0, 20.0).taper(crate::Taper::Exp { mid: 1000.0 }),
+        ];
+        let mut m = Model::new(&WAVES);
+        let mut c = m.log().cursor();
+        m.edit(Origin::Ui).commit_normalized(ParamIndex(0), 0.5);
+        assert_eq!(m.get(ParamIndex(0)), 2.0);
+        m.edit(Origin::Ui).commit_normalized(ParamIndex(1), 0.5);
+        // Half travel reads `mid`; a linear map would give about 10010.
+        assert!((m.get(ParamIndex(1)) - 1000.0).abs() < 1.0);
+        let events = drain(&m, &mut c);
+        assert_eq!(events.len(), 6);
+        assert!(m.undo() && m.undo());
+        assert_eq!((m.get(ParamIndex(0)), m.get(ParamIndex(1))), (0.0, 20.0));
     }
 
     #[test]

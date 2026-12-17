@@ -189,9 +189,7 @@ impl EditorState {
             let key = f32::from(silkscreen_bridge::LastNote::key(value));
             let p = learning.param;
             self.edit(|e| {
-                e.begin(p);
-                e.set(p, key);
-                e.end(p);
+                e.commit(p, key);
                 e.set_learning(None);
             });
         }
@@ -217,9 +215,7 @@ impl EditorState {
         };
         let gain = spec.clamp(10f32.powf(target_db / 20.0) / peak);
         self.edit(|e| {
-            e.begin(param);
-            e.set(param, gain);
-            e.end(param);
+            e.commit(param, gain);
         });
         true
     }

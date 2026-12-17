@@ -121,9 +121,7 @@ pub(crate) fn menu(state: &EditorState, control: ControlId, param: ParamIndex, s
     let current = state.model().get(param).round() as usize;
     List::new(Rect::new(x, y, w, h), labels, move |i, state| {
         state.edit(|e| {
-            e.begin(param);
-            e.set(param, i as f32);
-            e.end(param);
+            e.commit(param, i as f32);
         });
         Reply::Close
     })

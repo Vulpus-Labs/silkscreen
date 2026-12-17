@@ -106,9 +106,7 @@ impl EditorState {
                 for (i, v) in values.into_iter().enumerate() {
                     let p = ParamIndex(i as u32);
                     if e.get(p).to_bits() != v.to_bits() {
-                        e.begin(p);
-                        e.set(p, v);
-                        e.end(p);
+                        e.commit(p, v);
                     }
                 }
             });

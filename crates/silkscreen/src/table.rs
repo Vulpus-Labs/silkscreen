@@ -397,9 +397,7 @@ impl Table {
                     if let Some(choose) = &choose {
                         choose(e, i);
                     } else {
-                        e.begin(p);
-                        e.set(p, i as f32);
-                        e.end(p);
+                        e.commit(p, i as f32);
                     }
                 });
             });
@@ -572,9 +570,7 @@ impl Table {
                 let p = *p;
                 let next = if self.value(p) >= 0.5 { 0.0 } else { 1.0 };
                 state.edit(|e| {
-                    e.begin(p);
-                    e.set(p, next);
-                    e.end(p);
+                    e.commit(p, next);
                 });
                 Reply::Handled
             }
@@ -781,9 +777,7 @@ impl Panel for Table {
                     let step = if mods.shift { 0.001 } else { 0.01 } * delta.y.signum();
                     let n = (self.normalized(p) + step).clamp(0.0, 1.0);
                     state.edit(|e| {
-                        e.begin(p);
-                        e.set_normalized(p, n);
-                        e.end(p);
+                        e.commit_normalized(p, n);
                     });
                     return Reply::Handled;
                 }

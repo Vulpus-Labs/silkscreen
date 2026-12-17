@@ -11,11 +11,23 @@ the latest tag, so a breaking change fails until the version is raised.
 
 ## Unreleased
 
+### Added
+
+- `Edit::commit(p, plain)` and `Edit::commit_normalized(p, normalized)`
+  set a param as one complete gesture (`begin`, `set`, `end`), for a
+  click, a wheel step or a menu choice. Inside an open gesture on `p`
+  they only set the value. silkscreen's bindings, table, drop-down and
+  preset page use them (0038).
+
 ### Fixed
 
 - A knob on a `Taper::BipolarExp` param fills its arc from the centre, as
   one on `Taper::Bipolar` does; it filled from the low end. Plugins with
   such knobs re-bless their snapshots (0035).
+- A reset, wheel step or preset load that reaches a param while it is
+  being dragged no longer closes the drag's gesture. The drag's own end
+  then had no gesture to close, which panicked in debug builds, and
+  changes after it reached the host outside a gesture (0038).
 
 ## 0.6.0 (2026-12-16)
 

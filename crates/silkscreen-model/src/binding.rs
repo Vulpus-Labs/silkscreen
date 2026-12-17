@@ -378,9 +378,7 @@ impl Binding for SyncedKnob {
             ControlEvent::Wheel { delta, .. } if delta.y != 0.0 => {
                 let step = delta.y.signum() / self.last().max(1) as f32;
                 let next = self.division_at(self.position(edit.get(p)) + step);
-                edit.begin(p);
-                self.set_division(edit, next);
-                edit.end(p);
+                edit.commit(p, next);
             }
             _ => {}
         }
@@ -517,16 +515,12 @@ impl Binding for ParamKnob {
             ControlEvent::Click { count, mods } if *count >= 2 || mods.cmd => edit.reset(p),
             ControlEvent::Wheel { delta, .. } if delta.y != 0.0 && self.steps > 1 => {
                 let next = edit.get(p) + delta.y.signum();
-                edit.begin(p);
-                edit.set(p, next);
-                edit.end(p);
+                edit.commit(p, next);
             }
             ControlEvent::Wheel { delta, mods } if delta.y != 0.0 => {
                 let gain = if mods.shift { self.fine } else { 1.0 };
                 let next = edit.get_normalized(p) + delta.y * self.wheel_step * gain;
-                edit.begin(p);
-                edit.set_normalized(p, next);
-                edit.end(p);
+                edit.commit_normalized(p, next);
             }
             _ => {}
         }
@@ -675,23 +669,17 @@ impl Binding for ParamFader {
             }
             ControlEvent::Click { .. } => {
                 if let Some(value) = self.jump.take() {
-                    edit.begin(p);
-                    edit.set_normalized(p, value);
-                    edit.end(p);
+                    edit.commit_normalized(p, value);
                 }
             }
             ControlEvent::Wheel { delta, .. } if delta.y != 0.0 && self.steps > 1 => {
                 let next = edit.get(p) + delta.y.signum();
-                edit.begin(p);
-                edit.set(p, next);
-                edit.end(p);
+                edit.commit(p, next);
             }
             ControlEvent::Wheel { delta, mods } if delta.y != 0.0 => {
                 let gain = if mods.shift { self.fine } else { 1.0 };
                 let next = edit.get_normalized(p) + delta.y * self.wheel_step * gain;
-                edit.begin(p);
-                edit.set_normalized(p, next);
-                edit.end(p);
+                edit.commit_normalized(p, next);
             }
             _ => {}
         }
@@ -764,9 +752,7 @@ impl ParamSelector {
 
     fn set(&self, edit: &mut Edit<'_>, normalized: f32) {
         let p = self.param();
-        edit.begin(p);
-        edit.set_normalized(p, normalized);
-        edit.end(p);
+        edit.commit_normalized(p, normalized);
     }
 }
 
@@ -893,9 +879,7 @@ impl Binding for ParamDropDown {
             ControlEvent::Wheel { delta, .. } if delta.y != 0.0 && self.positions > 1 => {
                 let next =
                     (edit.get(p) - delta.y.signum()).clamp(0.0, f32::from(self.positions - 1));
-                edit.begin(p);
-                edit.set(p, next);
-                edit.end(p);
+                edit.commit(p, next);
             }
             _ => {}
         }
@@ -1378,9 +1362,7 @@ impl Binding for ParamToggle {
         if let ControlEvent::Click { .. } = event {
             let p = self.param();
             let flipped = 1.0 - edit.get_normalized(p).round();
-            edit.begin(p);
-            edit.set_normalized(p, flipped);
-            edit.end(p);
+            edit.commit_normalized(p, flipped);
         }
     }
 
@@ -1457,9 +1439,7 @@ impl Binding for ParamRadio {
         if let ControlEvent::Click { .. } = event
             && edit.get(p) != position
         {
-            edit.begin(p);
-            edit.set(p, position);
-            edit.end(p);
+            edit.commit(p, position);
         }
     }
 

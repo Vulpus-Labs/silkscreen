@@ -129,9 +129,7 @@ impl PresetPage {
         let p = ParamIndex(index);
         self.host.with_editor(|e| {
             e.state.edit(|edit| {
-                edit.begin(p);
-                edit.set(p, value);
-                edit.end(p);
+                edit.commit(p, value);
             });
         });
     }
